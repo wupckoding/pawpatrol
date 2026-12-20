@@ -6,7 +6,7 @@ const g = globalThis as unknown as { __ppPool?: Pool };
 export const pool =
   g.__ppPool ??
   (g.__ppPool = new Pool({
-    connectionString: process.env.DATABASE_URL,
+    ...(process.env.DATABASE_URL ? { connectionString: process.env.DATABASE_URL } : {}),
     max: 10,
     idleTimeoutMillis: 30_000,
   }));

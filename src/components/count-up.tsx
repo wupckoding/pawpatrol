@@ -2,16 +2,17 @@
 
 import { useEffect, useState } from "react";
 
-/** Número que conta de 0 até o valor quando o widget aparece. */
+/** Número que conta de 0 até o valor quando o cartão aparece. */
 export function CountUp({ value, duration = 900 }: { value: number; duration?: number }) {
-  const [shown, setShown] = useState(value);
+  const [shown, setShown] = useState(0);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || value === 0) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame = 0;
-    const start = performance.now();
+    let start: number | null = null;
     const step = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
+      start ??= now;
+      const t = still ? 1 : Math.min(1, Math.max(0, (now - start) / duration));
       setShown(Math.round(value * (1 - Math.pow(1 - t, 3)))); // desacelera no fim
       if (t < 1) frame = requestAnimationFrame(step);
     };
@@ -19,5 +20,10 @@ export function CountUp({ value, duration = 900 }: { value: number; duration?: n
     return () => cancelAnimationFrame(frame);
   }, [value, duration]);
 
-  return <span className="tabular-nums">{shown}</span>;
+  // O valor final fica disponível para leitores de tela desde o início.
+  return (
+    <span className="tabular-nums" aria-label={String(value)}>
+      {shown}
+    </span>
+  );
 }

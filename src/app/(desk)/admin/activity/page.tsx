@@ -1,114 +1,96 @@
 import type { Metadata } from "next";
-import { CircleCheck, TriangleAlert, Users } from "lucide-react";
+import Link from "next/link";
+import { CircleCheck, History, Info, TriangleAlert, Users } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
-import { feed, series, team } from "@/lib/data";
+import { feed, team } from "@/lib/data";
 import { ago, host, minutes, pct } from "@/lib/format";
-import { Avatar, Bars, Empty, Progress, Window, cx } from "@/components/ui";
+import { Avatar, Empty, PageHeader, Panel, Progress } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Atividade" };
 
+function Stat({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="w-[4.5rem] shrink-0">
+      <p className="text-base font-semibold leading-tight tabular-nums">{children}</p>
+      <p className="text-xs text-ink-3">{label}</p>
+    </div>
+  );
+}
+
+/** Quem está trabalhando: verificações de hoje, da semana e tempo ativo de cada pessoa. */
 export default async function ActivityPage() {
   await requireAdmin();
-  const [people, days, recent] = await Promise.all([team(), series(null, 14), feed(30)]);
-  const members = people
-    .filter((p) => p.role === "member" && p.active)
-    .sort((a, b) => b.checks_today - a.checks_today || b.minutes_today - a.minutes_today);
+  const [people, recent] = await Promise.all([team(), feed(30)]);
+  const members = people.filter((p) => p.role === "member" && p.active).sort((a, b) => b.checks_today - a.checks_today || b.minutes_today - a.minutes_today);
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="space-y-4">
-        <Window title="Quem está trabalhando" toolbar={<span className="text-xs text-ink-2">números de hoje</span>}>
+    <>
+      <PageHeader title="Atividade" subtitle="Quem está trabalhando agora e quanto cada pessoa verificou." />
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <Panel title="Hoje, por pessoa" hint="Ordenado por links verificados hoje." i={1}>
           {members.length === 0 ? (
-            <Empty icon={<Users className="size-6" />} title="Sem funcionários ainda" hint="Crie as contas na janela Equipe." />
+            <Empty icon={<Users className="size-6" />} title="Sem funcionários ainda" hint="Crie as contas em Equipe." />
           ) : (
-            <div className="scroll-thin overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left text-[13px]">
-                <thead className="text-[11px] uppercase tracking-wider text-ink-3">
-                  <tr className="border-b border-line">
-                    <th className="px-4 py-2.5 font-semibold">Funcionário</th>
-                    <th className="px-3 py-2.5 font-semibold">Agora</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Verificou hoje</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">Tempo ativo</th>
-                    <th className="px-3 py-2.5 text-right font-semibold">7 dias</th>
-                    <th className="w-44 px-4 py-2.5 font-semibold">Progresso</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {members.map((p, i) => (
-                    <tr key={p.id} className="row-in transition-colors hover:bg-fill" style={{ "--i": i } as React.CSSProperties}>
-                      <td className="px-4 py-3">
-                        <span className="flex items-center gap-2.5">
-                          <Avatar name={p.name} color={p.color} size={30} online={p.online} />
-                          <span className="font-medium">{p.name}</span>
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3">
-                        <span className={cx("text-xs", p.online ? "font-medium text-[#5be37d]" : "text-ink-2")}>
-                          {p.online ? "Online" : p.last_seen_at ? `Visto ${ago(p.last_seen_at)}` : "Nunca entrou"}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-right text-base font-semibold tabular-nums">
-                        {p.checks_today}
-                        {p.checks_today === 0 && p.pending > 0 && (
-                          <span className="ml-1.5 rounded-full bg-warn/15 px-1.5 py-0.5 align-middle text-[10px] font-medium text-warn">parado</span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-ink-2">{minutes(p.minutes_today)}</td>
-                      <td className="px-3 py-3 text-right tabular-nums text-ink-2">{p.checks_7d}</td>
-                      <td className="px-4 py-3">
-                        <div className="mb-1 flex justify-between text-xs text-ink-2">
-                          <span>{p.pending} pendentes</span>
-                          <span className="tabular-nums">{pct(p.ok + p.broken, p.total)}%</span>
-                        </div>
-                        <Progress ok={p.ok} broken={p.broken} total={p.total} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="divide-y divide-line">
+              {members.map((p, i) => (
+                <li key={p.id} className="row-in flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-4" style={{ "--i": Math.min(i, 14) } as React.CSSProperties}>
+                  <Link href={`/admin/team/${p.id}`} className="flex min-w-0 flex-1 basis-52 items-center gap-3 rounded-lg">
+                    <Avatar name={p.name} color={p.color} size={42} online={p.online} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold">{p.name}</span>
+                      <span className="block text-xs text-ink-2">{p.online ? <span className="font-medium text-ok-ink">Online agora</span> : `Visto ${ago(p.last_seen_at)}`}</span>
+                    </span>
+                  </Link>
+                  <div className="flex gap-4">
+                    <Stat label="hoje">{p.checks_today}</Stat>
+                    <Stat label="7 dias">{p.checks_7d}</Stat>
+                    <Stat label="tempo ativo">{minutes(p.minutes_today)}</Stat>
+                  </div>
+                  <div className="w-full sm:w-44">
+                    <div className="mb-1.5 flex justify-between text-xs text-ink-2">
+                      <span>{p.pending} pendentes</span>
+                      <span className="font-medium tabular-nums text-ink">{pct(p.ok + p.broken, p.total)}%</span>
+                    </div>
+                    <Progress ok={p.ok} broken={p.broken} total={p.total} />
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
-          <p className="border-t border-line px-4 py-2.5 text-xs text-ink-2">
-            “Tempo ativo” conta os minutos com o painel aberto e em uso (mouse ou teclado nos últimos 5 minutos). “Verificou” conta links diferentes marcados no dia.
+          <p className="flex items-start gap-2 border-t border-line px-5 py-3 text-xs leading-relaxed text-ink-2">
+            <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span>
+              <strong className="font-semibold text-ink">Tempo ativo</strong> conta os minutos em que a pessoa mexeu no painel. É um indicador, não um relógio de ponto: compare sempre com os links verificados.
+            </span>
           </p>
-        </Window>
+        </Panel>
 
-        <Window title="Verificações do time · 14 dias">
-          <div className="h-52 p-4">
-            <Bars data={days} />
-          </div>
-        </Window>
-      </div>
-
-      <Window title="Histórico recente">
-        {recent.length === 0 ? (
-          <Empty icon={<CircleCheck className="size-6" />} title="Nada por enquanto" hint="As verificações aparecem aqui conforme o time marca os links." />
-        ) : (
-          <ul className="divide-y divide-line">
-            {recent.map((f, i) => (
-              <li key={f.id} style={{ "--i": Math.min(i, 16) } as React.CSSProperties} className="row-in flex items-start gap-2.5 px-4 py-2.5 text-[13px]">
-                <Avatar name={f.name} color={f.color} size={26} />
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5">
-                    <span className="font-medium">{f.name.split(" ")[0]}</span>
+        <Panel title="Últimas verificações" hint="As 30 mais recentes do time." i={2}>
+          {recent.length === 0 ? (
+            <Empty icon={<History className="size-6" />} title="Nada por aqui ainda" hint="As verificações aparecem aqui assim que alguém marcar um link." />
+          ) : (
+            <ul className="divide-y divide-line">
+              {recent.map((f) => (
+                <li key={f.id} className="flex items-center gap-3 px-5 py-2.5 text-[13px]">
+                  <Avatar name={f.name} color={f.color} size={28} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{f.name}</p>
+                    <p className="truncate text-xs text-ink-2">{f.url ? f.title || host(f.url) : "link excluído"}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
                     {f.status === "ok" ? (
-                      <span className="inline-flex items-center gap-1 text-[#5be37d]">
-                        <CircleCheck className="size-3.5" aria-hidden /> funcionando
-                      </span>
+                      <CircleCheck className="ml-auto size-[18px] text-ok" aria-label="Funcionando" />
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[#ff6961]">
-                        <TriangleAlert className="size-3.5" aria-hidden /> quebrado
-                      </span>
+                      <TriangleAlert className="ml-auto size-[18px] text-bad" aria-label="Quebrado" />
                     )}
-                  </p>
-                  <p className="truncate text-xs text-ink-2">{f.title || host(f.url)}</p>
-                </div>
-                <span className="shrink-0 text-xs text-ink-3">{ago(f.created_at)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Window>
-    </div>
+                    <p className="text-xs text-ink-3">{ago(f.created_at)}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+    </>
   );
 }

@@ -61,12 +61,14 @@ create index if not exists links_url_key_idx on links (url_key);
 
 create table if not exists checks (
   id bigserial primary key,
-  link_id uuid not null references links(id) on delete cascade,
+  link_id uuid references links(id) on delete set null,
   user_id uuid not null references users(id) on delete cascade,
   status text not null check (status in ('ok','broken')),
   created_at timestamptz not null default now()
 );
 create index if not exists checks_user_time_idx on checks (user_id, created_at);
+create index if not exists checks_link_idx on checks (link_id);
+create index if not exists checks_time_idx on checks (created_at);
 
 create table if not exists activity_days (
   user_id uuid not null references users(id) on delete cascade,

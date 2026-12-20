@@ -2,26 +2,27 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { KeyRound } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { logout } from "@/lib/actions";
 import { PasswordForm } from "@/components/forms";
 
 export const metadata: Metadata = { title: "Crie sua senha" };
 
+/** Primeiro acesso: a senha provisória precisa ser trocada antes de usar o painel. */
 export default async function FirstPasswordPage() {
   const user = await requireUser({ allowPasswordChange: true });
   if (!user.must_change_password) redirect("/settings");
   return (
     <main className="grid min-h-dvh place-items-center px-4 py-10">
-      <div className="glass rise w-full max-w-sm rounded-2xl p-6">
-        <div className="mb-5 flex items-center gap-3">
-          <div className="grid size-11 place-content-center rounded-xl bg-accent/20 text-[#6cb6ff]">
-            <KeyRound className="size-5" aria-hidden />
-          </div>
-          <div>
-            <h1 className="text-base font-semibold">Olá, {user.name.split(" ")[0]}! Crie sua senha</h1>
-            <p className="text-[13px] text-ink-2">A senha provisória só vale para este primeiro acesso.</p>
-          </div>
-        </div>
+      <div className="card rise w-full max-w-md rounded-3xl p-6 sm:p-8">
+        <span className="float mb-5 grid size-12 place-content-center rounded-2xl bg-accent-soft text-accent-ink">
+          <KeyRound className="size-6" aria-hidden />
+        </span>
+        <h1 className="text-2xl font-semibold tracking-tight">Olá, {user.name.split(" ")[0]}! Crie sua senha</h1>
+        <p className="mb-6 mt-1.5 text-sm text-ink-2">A senha provisória só vale para este primeiro acesso. Escolha uma que só você saiba.</p>
         <PasswordForm />
+        <form action={logout} className="mt-4 border-t border-line pt-4">
+          <button className="cursor-pointer rounded-md text-[13px] font-medium text-ink-2 hover:text-ink hover:underline">Sair e entrar com outra conta</button>
+        </form>
       </div>
     </main>
   );

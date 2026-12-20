@@ -16,6 +16,11 @@ export function urlKey(raw: string): string | null {
   return host + (u.port ? ":" + u.port : "") + path + u.search;
 }
 
+/** A mesma chave, sem os parâmetros (?utm_source=...). Usada como segunda tentativa na busca. */
+export function urlKeyNoQuery(key: string): string {
+  return key.split("?")[0];
+}
+
 export function cleanUrl(raw: string): string | null {
   let s = raw.trim();
   if (!/^https?:\/\//i.test(s)) s = "https://" + s;
@@ -30,35 +35,53 @@ export function cleanUrl(raw: string): string | null {
 
 export type ParsedLine = { url: string; key: string; title: string | null };
 
-/** Aceita "url", "título | url", "título;url" ou "url título" — uma por linha. */
-export function parseLinkLines(text: string): { items: ParsedLine[]; invalid: number } {
+// Domínio "pelado" (sem http): precisa terminar em letras, para "Preço 1.500" não virar link.
+const BARE = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?$/i;
+const unquote = (s: string) => s.trim().replace(/^["'“”]+|["'“”]+$/g, "").trim();
+
+/**
+ * Lê a lista colada pelo admin, uma entrada por linha. Aceita:
+ *   url · "título | url" · "url;título" · "título,url" (CSV, com ou sem aspas) · "url título"
+ */
+export function parseLinkLines(text: string): { items: ParsedLine[]; invalid: number; repeated: number } {
   const items: ParsedLine[] = [];
   const seen = new Set<string>();
   let invalid = 0;
-  for (const line of text.split(/\r?\n/)) {
+  let repeated = 0;
+
+  for (const line of text.replace(/^\uFEFF/, "").split(/\r?\n/)) {
     const t = line.trim();
     if (!t) continue;
-    let rawUrl: string | undefined;
-    let rest = "";
-    const m = t.match(/https?:\/\/\S+/i);
-    if (m) {
-      rawUrl = m[0].replace(/[,;|]+$/, "");
-      rest = t.replace(m[0], " ");
-    } else {
-      const parts = t.split(/[\s|;,]+/).filter(Boolean);
-      rawUrl = parts.find((p) => /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(p));
-      if (rawUrl) rest = t.replace(rawUrl, " ");
+
+    // 1) Separa em campos por | ; tab, ou vírgula de CSV.
+    const fields = t
+      .split(/\s*[|;\t]\s*|"\s*,\s*"?|"?\s*,\s*"|,\s+/)
+      .map(unquote)
+      .filter(Boolean);
+
+    let rawUrl = fields.find((f) => /^https?:\/\/\S+$/i.test(f)) ?? fields.find((f) => BARE.test(f));
+    let rest = fields.filter((f) => f !== rawUrl).join(" ");
+
+    // 2) Sem separador: "título https://url" ou "dominio.com título".
+    if (!rawUrl) {
+      const words = unquote(t).split(/\s+/);
+      rawUrl = words.find((w) => /^https?:\/\/\S+$/i.test(w)) ?? words.find((w) => BARE.test(w));
+      rest = words.filter((w) => w !== rawUrl).join(" ");
     }
-    const url = rawUrl ? cleanUrl(rawUrl) : null;
+
+    const url = rawUrl ? cleanUrl(rawUrl.replace(/[,;|"']+$/, "")) : null;
     const key = url ? urlKey(url) : null;
     if (!url || !key || url.length > 2048) {
       invalid++;
       continue;
     }
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      repeated++;
+      continue;
+    }
     seen.add(key);
-    const title = rest.replace(/^[\s|;,\-–—:]+|[\s|;,\-–—:]+$/g, "").slice(0, 200) || null;
+    const title = rest.replace(/^[\s\-–—:]+|[\s\-–—:]+$/g, "").slice(0, 200) || null;
     items.push({ url, key, title });
   }
-  return { items, invalid };
+  return { items, invalid, repeated };
 }

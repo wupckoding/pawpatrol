@@ -3,6 +3,12 @@ import { pool } from "./db";
 import { SCHEMA } from "./schema";
 import { ARGON } from "./password";
 
+/** Limpeza periódica: sessões vencidas e tentativas de login antigas. */
+export async function cleanup() {
+  await pool.query("delete from sessions where expires_at < now()");
+  await pool.query("delete from login_attempts where created_at < now() - interval '2 days'");
+}
+
 export async function bootstrap() {
   await pool.query(SCHEMA);
   if (process.env.SEED_DEMO === "true") {
@@ -13,8 +19,8 @@ export async function bootstrap() {
   if (rows.length === 0) {
     const username = (process.env.ADMIN_USERNAME || "admin").trim().toLowerCase();
     const password = process.env.ADMIN_PASSWORD;
-    if (!password || password.length < 10) {
-      console.warn("[pawpatrol] ADMIN_PASSWORD ausente ou curta (<10); admin inicial não criado.");
+    if (!password || password.length < 10 || /TROQUE/i.test(password)) {
+      console.warn("[pawpatrol] ADMIN_PASSWORD ausente, curta (<10) ou ainda com o valor de exemplo; admin inicial NÃO criado.");
       return;
     }
     await pool.query(
@@ -24,6 +30,7 @@ export async function bootstrap() {
     );
     console.log(`[pawpatrol] admin inicial criado: ${username}`);
   }
-  await pool.query("delete from sessions where expires_at < now()");
-  await pool.query("delete from login_attempts where created_at < now() - interval '7 days'");
+  await cleanup();
+  const g = globalThis as unknown as { __ppCleanup?: NodeJS.Timeout };
+  g.__ppCleanup ??= setInterval(() => cleanup().catch(() => {}), 6 * 3600_000).unref();
 }

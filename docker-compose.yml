@@ -12,6 +12,8 @@ services:
       test: ["CMD-SHELL", "pg_isready -U pawpatrol"]
       interval: 5s
       retries: 10
+    logging:
+      options: { max-size: "10m", max-file: "3" }
     # Sem "ports": o banco só é acessível de dentro da rede do Docker.
 
   app:
@@ -21,15 +23,30 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://pawpatrol:${POSTGRES_PASSWORD}@db:5432/pawpatrol
+      # Dados do banco separados (em vez de uma URL): a senha pode ter qualquer caractere.
+      PGHOST: db
+      PGUSER: pawpatrol
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: pawpatrol
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       APP_TZ: ${APP_TZ:-America/Sao_Paulo}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging: &logs
+      options: { max-size: "10m", max-file: "3" }
 
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    depends_on: [app]
+    depends_on:
+      app:
+        condition: service_healthy
+    logging: *logs
     ports:
       - "80:80"
       - "443:443"

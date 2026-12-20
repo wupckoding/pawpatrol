@@ -3,18 +3,18 @@
 import { hash, verify } from "@node-rs/argon2";
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { q } from "./db";
+import { q, TZ } from "./db";
 import { clientIp, createSession, destroySession, getUser, sha256, COOKIE } from "./auth";
 import { ARGON, tempPassword } from "./password";
-import { parseLinkLines, urlKey } from "./url";
-import { lookup, type LookupHit } from "./data";
-import { cookies } from "next/headers";
+import { parseLinkLines, urlKey, urlKeyNoQuery } from "./url";
+import { lookup, touch, type LookupHit } from "./data";
 
 export type FormState = { error?: string; ok?: string; secret?: string } | null;
 
-const PALETTE = ["#0a84ff", "#30d158", "#ff9f0a", "#bf5af2", "#ff375f", "#64d2ff", "#ffd60a", "#ac8e68"];
+const PALETTE = ["#5b5bf6", "#17a34a", "#ff8a00", "#bf5af2", "#ff375f", "#0ea5e9", "#eab308", "#ac8e68"];
 const uuid = z.string().uuid();
 
 /* ───────────── helpers de autorização (toda ação revalida a sessão) ───────────── */
@@ -43,12 +43,18 @@ export async function login(_: FormState, fd: FormData): Promise<FormState> {
   const { username, password } = parsed.data;
   const ip = await clientIp();
 
-  const [{ n }] = await q<{ n: number }>(
-    `select count(*)::int n from login_attempts
-      where not success and created_at > now() - interval '15 minutes' and (username = $1 or ip = $2)`,
+  // O limite vale por (usuário + IP), contando só os erros depois do último acerto, e por IP sozinho
+  // com folga maior. Assim um estranho não consegue travar a conta de outra pessoa a partir de outro lugar.
+  const [limit] = await q<{ pair: number; ip: number }>(
+    `select
+       count(*) filter (where username = $1 and created_at > coalesce(
+         (select max(created_at) from login_attempts where username = $1 and ip = $2 and success), '-infinity'))::int pair,
+       count(*)::int ip
+     from login_attempts
+     where not success and ip = $2 and created_at > now() - interval '15 minutes'`,
     [username, ip],
   );
-  if (n >= 8) return { error: "Muitas tentativas. Aguarde 15 minutos e tente de novo." };
+  if (limit.pair >= 8 || limit.ip >= 40) return { error: "Muitas tentativas. Aguarde 15 minutos e tente de novo." };
 
   const [user] = await q<{ id: string; password_hash: string; active: boolean }>(
     "select id, password_hash, active from users where lower(username) = $1",
@@ -71,14 +77,23 @@ export async function logout() {
   redirect("/login");
 }
 
+function weakPassword(pw: string, username: string): string | null {
+  if (pw.trim().length < 10) return "A nova senha precisa ter pelo menos 10 caracteres.";
+  if (new Set(pw).size < 5) return "Use uma senha menos repetitiva (pelo menos 5 caracteres diferentes).";
+  if (pw.toLowerCase().includes(username.toLowerCase())) return "A senha não pode conter o seu usuário.";
+  return null;
+}
+
 export async function changePassword(_: FormState, fd: FormData): Promise<FormState> {
   const user = await getUser();
   if (!user) redirect("/login");
   const parsed = z
-    .object({ current: z.string().min(1).max(200), next: z.string().min(10).max(200), confirm: z.string() })
+    .object({ current: z.string().min(1).max(200), next: z.string().min(1).max(200), confirm: z.string() })
     .safeParse(Object.fromEntries(fd));
-  if (!parsed.success) return { error: "A nova senha precisa ter pelo menos 10 caracteres." };
+  if (!parsed.success) return { error: "Preencha os três campos." };
   const { current, next, confirm } = parsed.data;
+  const weak = weakPassword(next, user.username);
+  if (weak) return { error: weak };
   if (next !== confirm) return { error: "A confirmação não bate com a nova senha." };
   if (next === current) return { error: "A nova senha precisa ser diferente da atual." };
 
@@ -98,6 +113,10 @@ export async function changePassword(_: FormState, fd: FormData): Promise<FormSt
 
 /* ───────────── links (funcionário) ───────────── */
 
+/**
+ * Marca um link. `note`: texto novo, "" para apagar a observação, ou undefined para manter.
+ * Desfazer (pending) também retira a verificação de hoje do histórico.
+ */
 export async function markLink(id: string, status: "pending" | "ok" | "broken", note?: string) {
   const user = await actor();
   const p = z
@@ -106,15 +125,23 @@ export async function markLink(id: string, status: "pending" | "ok" | "broken", 
   const rows = await q<{ prev: string }>(
     `with old as (select id, status from links where id = $3 for update)
      update links set status = $1,
-            note = case when $1 = 'pending' then null else coalesce($2, note) end,
-            checked_at = case when $1 = 'pending' then null else now() end
+            note = case when $1 = 'pending' then null when $2::text is null then note else nullif($2, '') end,
+            checked_at = case when $1 = 'pending' then null when old.status = $1 then checked_at else now() end
        from old
       where links.id = old.id and (links.owner_id = $4 or $5) returning old.status as prev`,
-    [p.status, p.note || null, p.id, user.id, user.role === "admin"],
+    [p.status, p.note ?? null, p.id, user.id, user.role === "admin"],
   );
-  if (rows.length && p.status !== "pending" && rows[0].prev !== p.status) {
+  if (!rows.length) return;
+  if (p.status === "pending") {
+    await q(
+      `delete from checks where link_id = $1 and user_id = $2
+          and (created_at at time zone $3)::date = (now() at time zone $3)::date`,
+      [p.id, user.id, TZ],
+    );
+  } else if (rows[0].prev !== p.status) {
     await q("insert into checks (link_id, user_id, status) values ($1,$2,$3)", [p.id, user.id, p.status]);
   }
+  if (user.role === "member") await touch(user.id); // verificar link é trabalho: conta como presença
   revalidatePath("/", "layout");
 }
 
@@ -125,11 +152,13 @@ export async function createUser(_: FormState, fd: FormData): Promise<FormState>
   const parsed = z
     .object({
       name: z.string().trim().min(2).max(60),
-      username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,32}$/),
+      username: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,31}$/),
       role: z.enum(["member", "admin"]),
     })
     .safeParse(Object.fromEntries(fd));
-  if (!parsed.success) return { error: "Nome (2+ letras) e usuário (3–32: letras, números, . _ -) são obrigatórios." };
+  if (!parsed.success) {
+    return { error: "Informe o nome (2+ letras) e um usuário de 3 a 32 caracteres: letras sem acento, números, ponto, _ ou -." };
+  }
   const { name, username, role } = parsed.data;
   const [{ n }] = await q<{ n: number }>("select count(*)::int n from users");
   const password = tempPassword();
@@ -138,20 +167,23 @@ export async function createUser(_: FormState, fd: FormData): Promise<FormState>
      values ($1,$2,$3,$4,$5) on conflict do nothing returning id`,
     [name, username, await hash(password, ARGON), role, PALETTE[n % PALETTE.length]],
   );
-  if (!rows.length) return { error: "Já existe alguém com esse usuário." };
+  if (!rows.length) return { error: `Já existe alguém com o usuário “${username}”.` };
   revalidatePath("/", "layout");
   return { ok: `Conta de ${name} criada. Usuário: ${username}`, secret: password };
 }
 
 export async function resetPassword(userId: string): Promise<FormState> {
-  await admin();
+  const me = await admin();
   const id = uuid.parse(userId);
+  if (id === me.id) return { error: "Para trocar a sua própria senha, use Ajustes." };
   const password = tempPassword();
-  await q("update users set password_hash = $1, must_change_password = true where id = $2", [
-    await hash(password, ARGON),
-    id,
-  ]);
+  const rows = await q<{ username: string }>(
+    "update users set password_hash = $1, must_change_password = true where id = $2 returning username",
+    [await hash(password, ARGON), id],
+  );
+  if (!rows.length) return { error: "Conta não encontrada." };
   await q("delete from sessions where user_id = $1", [id]);
+  await q("delete from login_attempts where username = $1 and not success", [rows[0].username.toLowerCase()]);
   return { ok: "Senha provisória gerada.", secret: password };
 }
 
@@ -169,35 +201,49 @@ export async function setActive(userId: string, active: boolean) {
 export async function importLinks(_: FormState, fd: FormData): Promise<FormState> {
   const me = await admin();
   const parsed = z
-    .object({ owner: uuid, group: z.string().trim().min(1).max(60), text: z.string().min(1).max(400_000) })
+    .object({ owner: uuid, group: z.string().trim().min(1).max(60), text: z.string().min(1) })
     .safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: "Escolha o funcionário, dê um nome ao grupo e cole ao menos um link." };
   const { owner, group, text } = parsed.data;
-  const { items, invalid } = parseLinkLines(text);
+  if (text.length > 2_000_000) return { error: "A lista é grande demais para um envio só. Divida em partes de até 5.000 links." };
+  const { items, invalid, repeated } = parseLinkLines(text);
   if (!items.length) return { error: "Nenhum link válido encontrado no texto." };
-  if (items.length > 5000) return { error: "Máximo de 5.000 links por envio." };
+  if (items.length > 5000) return { error: `Encontrei ${items.length} links; o máximo por envio é 5.000. Divida a lista.` };
 
-  const [g] = await q<{ id: string }>(
-    `insert into groups (name, owner_id) values ($1, $2)
-     on conflict (owner_id, lower(name)) do update set name = groups.name returning id`,
-    [group, owner],
-  );
-  const added = await q(
-    `insert into links (url, url_key, title, group_id, owner_id, created_by)
-     select t.url, t.url_key, t.title, $4::uuid, $5::uuid, $6::uuid
-       from unnest($1::text[], $2::text[], $3::text[]) with ordinality as t(url, url_key, title, ord)
-      order by t.ord
-     on conflict (group_id, url_key) do nothing returning id`,
-    [items.map((i) => i.url), items.map((i) => i.key), items.map((i) => i.title), g.id, owner, me.id],
-  );
-  revalidatePath("/", "layout");
-  const dup = items.length - added.length;
-  return {
-    ok:
-      `${added.length} link(s) adicionados ao grupo “${group}”.` +
-      (dup ? ` ${dup} já existiam.` : "") +
-      (invalid ? ` ${invalid} linha(s) inválidas ignoradas.` : ""),
-  };
+  try {
+    const [g] = await q<{ id: string }>(
+      `insert into groups (name, owner_id) select $1, id from users where id = $2 and active
+       on conflict (owner_id, lower(name)) do update set name = groups.name returning id`,
+      [group, owner],
+    );
+    if (!g) return { error: "Esse funcionário não existe mais ou está desativado." };
+    const keys = items.map((i) => i.key);
+    const added = await q(
+      `insert into links (url, url_key, title, group_id, owner_id, created_by)
+       select t.url, t.url_key, t.title, $4::uuid, $5::uuid, $6::uuid
+         from unnest($1::text[], $2::text[], $3::text[]) with ordinality as t(url, url_key, title, ord)
+        order by t.ord
+       on conflict (group_id, url_key) do nothing returning id`,
+      [items.map((i) => i.url), keys, items.map((i) => i.title), g.id, owner, me.id],
+    );
+    const [{ n: others }] = await q<{ n: number }>(
+      "select count(distinct url_key)::int n from links where url_key = any($1::text[]) and owner_id <> $2",
+      [keys, owner],
+    );
+    revalidatePath("/", "layout");
+    const dup = items.length - added.length;
+    return {
+      ok:
+        `${added.length} link(s) adicionados ao grupo “${group}”.` +
+        (dup ? ` ${dup} já estavam nesse grupo.` : "") +
+        (repeated ? ` ${repeated} repetidos na lista.` : "") +
+        (invalid ? ` ${invalid} linha(s) sem link válido.` : "") +
+        (others ? ` Atenção: ${others} deste(s) link(s) também pertencem a outro funcionário.` : ""),
+    };
+  } catch (e) {
+    console.error("[pawpatrol] importLinks:", e);
+    return { error: "Não foi possível salvar os links. Tente de novo." };
+  }
 }
 
 export async function deleteLink(id: string) {
@@ -206,7 +252,22 @@ export async function deleteLink(id: string) {
   revalidatePath("/", "layout");
 }
 
-/** Nova rodada: volta os links para "pendente" (o histórico de verificações é mantido). */
+/** Renomeia um grupo; nome vazio = excluir o grupo e os links dele (o histórico de verificações fica). */
+export async function saveGroup(id: string, name: string): Promise<FormState> {
+  await admin();
+  const gid = uuid.parse(id);
+  const n = z.string().trim().max(60).parse(name);
+  try {
+    if (!n) await q("delete from groups where id = $1", [gid]);
+    else await q("update groups set name = $1 where id = $2", [n, gid]);
+  } catch {
+    return { error: "Essa pessoa já tem um grupo com esse nome." };
+  }
+  revalidatePath("/", "layout");
+  return { ok: n ? "Grupo renomeado." : "Grupo excluído." };
+}
+
+/** Nova rodada: volta os links para "pendente" e limpa as observações (o histórico de verificações é mantido). */
 export async function resetRound(owner: string | null) {
   await admin();
   const id = owner ? uuid.parse(owner) : null;
@@ -222,9 +283,15 @@ export async function resetRound(owner: string | null) {
 
 export async function findOwner(query: string): Promise<LookupHit[]> {
   await admin();
-  const text = z.string().trim().min(2).max(2048).safeParse(query);
-  if (!text.success) return [];
-  return lookup(urlKey(text.data) ?? "", text.data.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, ""));
+  const parsed = z.string().trim().min(2).max(2048).safeParse(query);
+  if (!parsed.success) return [];
+  const text = parsed.data
+    .replace(/[\u0000-\u001f]/g, "")
+    .replace(/^(https?:)?\/*(www\.)?/i, "")
+    .replace(/\/+$/, "");
+  if (text.length < 3) return []; // "https://" sozinho não é uma busca
+  const key = urlKey(parsed.data) ?? "";
+  return lookup(key, key ? urlKeyNoQuery(key) : "", text);
 }
 
 /* ───────────── admin: chaves de API (integração com outro painel) ───────────── */

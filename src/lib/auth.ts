@@ -21,7 +21,8 @@ export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex"
 
 export async function clientIp() {
   const h = await headers();
-  return (h.get("x-forwarded-for")?.split(",")[0] || h.get("x-real-ip") || "local").trim().slice(0, 64);
+  // O Caddy acrescenta o IP real no fim da lista; o começo pode ser forjado pelo cliente.
+  return (h.get("x-forwarded-for")?.split(",").pop() || h.get("x-real-ip") || "local").trim().slice(0, 64);
 }
 
 export async function createSession(userId: string) {

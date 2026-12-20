@@ -12,14 +12,13 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169e1?logo=postgresql&logoColor=fff)
 ![Docker](https://img.shields.io/badge/Docker-pronto-2496ed?logo=docker&logoColor=fff)
 
-<img src="docs/screenshots/admin-inicio.jpg" alt="Mesa do administrador com widgets" width="100%" />
+<img src="docs/screenshots/admin-inicio.jpg" alt="Início do administrador" width="100%" />
 
 </div>
 
 ## O que é
 
-Um painel interno no estilo macOS — barra de menu, dock, janelas e widgets — para organizar um time que
-verifica links todos os dias.
+Um painel interno, claro e direto (com tema escuro), para organizar um time que verifica links todos os dias.
 
 - O **admin** cria as contas, envia os links de cada funcionário e acompanha o andamento.
 - O **funcionário** vê só os próprios links, separados por grupo, e marca cada um como *Funciona* ou *Quebrado*.
@@ -32,13 +31,17 @@ verifica links todos os dias.
 | <img src="docs/screenshots/funcionario-links.jpg" alt="Lista de links do funcionário" /> | <img src="docs/screenshots/admin-atividade.jpg" alt="Atividade do time" /> |
 | **Admin: envio e lista de links** | **De quem é este link?** (`⌘K`) |
 | <img src="docs/screenshots/admin-links.jpg" alt="Envio de links" /> | <img src="docs/screenshots/de-quem-e-o-link.jpg" alt="Busca do dono do link" /> |
-| **Admin: equipe** | **Funcionário: início** |
-| <img src="docs/screenshots/admin-equipe.jpg" alt="Equipe" /> | <img src="docs/screenshots/funcionario-inicio.jpg" alt="Início do funcionário" /> |
+| **Admin: equipe** | **Admin: detalhes de um funcionário** |
+| <img src="docs/screenshots/admin-equipe.jpg" alt="Equipe" /> | <img src="docs/screenshots/admin-funcionario.jpg" alt="Detalhes de um funcionário" /> |
+| **Funcionário: início** | **Tema escuro** |
+| <img src="docs/screenshots/funcionario-inicio.jpg" alt="Início do funcionário" /> | <img src="docs/screenshots/admin-inicio-escuro.jpg" alt="Início no tema escuro" /> |
 
 <div align="center">
-<img src="docs/screenshots/login.jpg" alt="Tela de login" width="62%" />
+<img src="docs/screenshots/login.jpg" alt="Tela de login" width="58%" />
 &nbsp;
-<img src="docs/screenshots/celular-links.jpg" alt="No celular" width="18%" />
+<img src="docs/screenshots/celular-inicio.jpg" alt="Início no celular" width="17%" />
+&nbsp;
+<img src="docs/screenshots/celular-links.jpg" alt="Links no celular" width="17%" />
 </div>
 
 ## Recursos
@@ -47,11 +50,14 @@ verifica links todos os dias.
 | --- | --- |
 | **Contas** | Só o admin cria. Senha provisória, com troca obrigatória no primeiro acesso. |
 | **Links por grupo** | Envio em lote: colar a lista ou carregar `.txt` / `.csv`. Duplicados e linhas inválidas são ignorados. |
-| **Verificação** | *Funciona* / *Quebrado*, observação opcional e desfazer. |
+| **Verificação** | *Funciona* / *Quebrado*, motivo com um toque ("Erro 404", "Não carrega"…), observação e desfazer. |
 | **Nova rodada** | Volta os links para "pendente" (de uma pessoa ou do time) sem apagar o histórico. |
+| **Por pessoa** | Página de cada funcionário: dia a dia dos últimos 14 dias, grupos e últimas verificações. |
+| **Exportar** | A lista de links (com os filtros da tela) sai em CSV, pronta para o Excel. |
 | **Atividade** | Links verificados por dia, tempo ativo, quem está online e quem está parado. |
 | **De quem é o link?** | `⌘K` / `Ctrl+K` no painel, ou pela API para integrar com outro sistema. |
-| **Widgets** | Progresso, ranking do dia, online agora, gráfico de 7 dias e relógio. |
+| **Início** | Indicadores, progresso, ranking do dia, online agora, gráfico de 7 dias e relógio. |
+| **Tema** | Claro ou escuro, e funciona no celular. |
 | **Animações** | Em todo o painel; desligadas para quem usa "reduzir movimento" no sistema. |
 
 ## Ver funcionando em 1 minuto (demonstração)
@@ -84,7 +90,16 @@ Também existem `joao`, `ana`, `carlos` e `bia`, com a mesma senha de funcionár
 
 ## Colocar no ar (VPS)
 
-Você precisa de uma VPS com Docker e de um domínio apontando para o IP dela.
+Você precisa de uma VPS com [Docker](https://docs.docker.com/engine/install/), das portas 80 e 443 abertas e de um
+domínio apontando para o IP dela.
+
+```bash
+git clone https://github.com/wupckoding/pawpatrol.git
+```
+
+```bash
+cd pawpatrol
+```
 
 ```bash
 cp .env.example .env
@@ -98,6 +113,9 @@ docker compose up -d --build
 
 O Caddy emite o certificado HTTPS sozinho. As tabelas e o admin inicial (`ADMIN_USERNAME` / `ADMIN_PASSWORD`)
 são criados no primeiro boot, e a troca de senha é exigida no primeiro login.
+
+Para atualizar depois: `git pull` e de novo `docker compose up -d --build`. Para ver se está tudo de pé:
+`docker compose ps` (o serviço `app` deve aparecer como `healthy`).
 
 Backup do banco:
 
@@ -121,28 +139,34 @@ curl -G "https://SEU-DOMINIO/api/v1/lookup" \
   "found": true,
   "matches": [
     {
+      "match": "exact",
       "url": "https://exemplo.com/pagina",
       "title": "Página de exemplo",
       "status": "ok",
       "checked_at": "2026-12-20T18:58:57.672Z",
       "group": "Grupo 01",
-      "employee": { "name": "Maria Souza", "username": "maria" }
+      "employee": { "name": "Maria Souza", "username": "maria", "active": true }
     }
   ]
 }
 ```
 
-A comparação ignora `http/https`, `www.` e a barra final.
+A comparação ignora `http/https`, `www.` e a barra final. O campo `match` diz o quanto o resultado é confiável:
+`exact` (mesmo endereço), `similar` (mesmo endereço com outros parâmetros depois do `?`) ou `partial` (só um trecho bate).
 
 ## Segurança
 
 - Senhas com **Argon2id**; no banco fica só o hash.
 - Sessão em cookie `httpOnly`; o banco guarda apenas o hash do token.
-- Bloqueio após **8 logins errados em 15 minutos**.
+- Bloqueio após **8 senhas erradas em 15 minutos** para o mesmo usuário e endereço IP.
 - SQL sempre parametrizado e entradas validadas com Zod.
 - Permissão conferida **no servidor** em toda página e em toda ação.
 - Cabeçalhos de segurança: CSP, HSTS, bloqueio de iframe e `noindex`.
 - O banco não fica exposto na internet, só dentro da rede do Docker.
+
+> [!NOTE]
+> O **tempo ativo** conta os minutos em que a pessoa mexeu no painel. É um bom indicador, mas não é relógio de ponto:
+> dá para deixar a aba aberta mexendo o mouse. Por isso o painel sempre mostra o tempo ao lado dos links verificados.
 
 ## Como o projeto está organizado
 
@@ -154,16 +178,18 @@ src/
 │  ├─ login/                 Tela de entrada
 │  ├─ trocar-senha/          Primeiro acesso: criar a própria senha
 │  ├─ (desk)/                Tudo que aparece depois do login (a "mesa")
-│  │  ├─ page.tsx            Início: widgets do funcionário ou do admin
+│  │  ├─ page.tsx            Início: indicadores do funcionário ou do admin
 │  │  ├─ links/              Meus links (funcionário)
 │  │  ├─ settings/           Ajustes: senha e chaves de API
-│  │  └─ admin/              Só admin: links, equipe, atividade
+│  │  └─ admin/              Só admin: links, equipe (e cada pessoa), atividade
 │  ├─ api/heartbeat/         Registra o tempo ativo
 │  ├─ api/v1/lookup/         "De quem é este link?" para outros sistemas
-│  └─ globals.css            Cores, vidro, dock e todas as animações
+│  ├─ api/export/links/      Lista de links em CSV (só admin)
+│  ├─ api/health/            Diz ao Docker se o painel e o banco estão de pé
+│  └─ globals.css            Cores (claro e escuro), botões, campos e todas as animações
 ├─ components/               Peças visuais
-│  ├─ shell.tsx              Barra de menu, dock, busca ⌘K e presença
-│  ├─ ui.tsx                 Janela, widget, anel, barras, avatar, etiquetas
+│  ├─ shell.tsx              Barra lateral, barra superior, busca ⌘K, tema e presença
+│  ├─ ui.tsx                 Painel, cartão, indicador, anel, barras, avatar, etiquetas
 │  ├─ links-board.tsx        Lista de links do funcionário
 │  ├─ forms.tsx              Formulários e botões de ação
 │  ├─ clock-widget.tsx       Relógio analógico
@@ -200,7 +226,7 @@ npm run dev
 
 | Variável | Para que serve |
 | --- | --- |
-| `DATABASE_URL` | Conexão com o PostgreSQL |
+| `DATABASE_URL` | Conexão com o PostgreSQL (ou, no lugar dela, `PGHOST`, `PGUSER`, `PGPASSWORD` e `PGDATABASE`) |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Admin criado no primeiro boot (senha com 10+ caracteres) |
 | `APP_TZ` | Fuso usado para "hoje" (padrão `America/Sao_Paulo`) |
 | `DOMAIN` | Domínio servido pelo Caddy em produção |

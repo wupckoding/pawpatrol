@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-/** Relógio analógico, como o widget do macOS. */
+/** Relógio analógico com a data de hoje. */
 export function ClockWidget() {
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
@@ -30,7 +30,7 @@ export function ClockWidget() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-2">
       <svg viewBox="0 0 100 100" className="size-28" role="img" aria-label={now ? now.toLocaleTimeString("pt-BR") : "Relógio"}>
-        <circle cx="50" cy="50" r="48" fill="rgb(255 255 255 / 0.92)" />
+        <circle cx="50" cy="50" r="48" fill="var(--fill)" stroke="var(--line)" />
         {Array.from({ length: 12 }, (_, i) => {
           const a = (i * 30 * Math.PI) / 180;
           return (
@@ -40,7 +40,7 @@ export function ClockWidget() {
               y1={50 - 40 * Math.cos(a)}
               x2={50 + 44 * Math.sin(a)}
               y2={50 - 44 * Math.cos(a)}
-              stroke="#1c1c1e"
+              stroke="var(--ink)"
               strokeWidth={i % 3 === 0 ? 2.2 : 1}
               strokeLinecap="round"
             />
@@ -48,10 +48,10 @@ export function ClockWidget() {
         })}
         {now && (
           <>
-            {hand(h * 30 + m / 2, 24, 3.4, "#1c1c1e")}
-            {hand(m * 6 + s / 10, 35, 2.4, "#1c1c1e")}
-            {hand(s * 6, 38, 1, "#ff9f0a")}
-            <circle cx="50" cy="50" r="2.4" fill="#ff9f0a" />
+            {hand(h * 30 + m / 2, 24, 3.4, "var(--ink)")}
+            {hand(m * 6 + s / 10, 35, 2.4, "var(--ink)")}
+            {hand(s * 6, 38, 1, "var(--amber)")}
+            <circle cx="50" cy="50" r="2.4" fill="var(--amber)" />
           </>
         )}
       </svg>

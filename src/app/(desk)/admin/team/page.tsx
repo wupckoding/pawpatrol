@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
 import { team } from "@/lib/data";
 import { ago, pct } from "@/lib/format";
-import { Avatar, Progress, Window, cx } from "@/components/ui";
+import { Avatar, PageHeader, Panel, Progress, cx } from "@/components/ui";
 import { CreateUserForm, UserActions } from "@/components/forms";
 
 export const metadata: Metadata = { title: "Equipe" };
@@ -10,54 +12,65 @@ export const metadata: Metadata = { title: "Equipe" };
 export default async function TeamPage() {
   const me = await requireAdmin();
   const people = await team();
-  return (
-    <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-      <Window title="Nova conta">
-        <div className="p-4">
-          <CreateUserForm />
-        </div>
-      </Window>
+  const active = people.filter((p) => p.active).length;
 
-      <Window title="Equipe" toolbar={<span className="text-xs text-ink-2">{people.length} contas</span>}>
-        <ul className="grid gap-3 p-3 sm:grid-cols-2">
+  return (
+    <>
+      <PageHeader title="Equipe" subtitle={`${active} conta${active === 1 ? "" : "s"} ativa${active === 1 ? "" : "s"}. Clique em uma pessoa para ver os detalhes.`} />
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
+        <Panel title="Nova conta" hint="A pessoa recebe uma senha provisória." i={1}>
+          <div className="p-5">
+            <CreateUserForm />
+          </div>
+        </Panel>
+
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5 md:grid-cols-2">
           {people.map((p, i) => (
-            <li key={p.id} style={{ "--i": i } as React.CSSProperties} className={cx("rise transition-colors hover:border-white/20 rounded-xl border border-line bg-fill p-3.5", !p.active && "opacity-60")}>
+            <li key={p.id} style={{ "--i": Math.min(i + 2, 14) } as React.CSSProperties} className={cx("card lift rise min-w-0 rounded-3xl p-5", !p.active && "opacity-70")}>
               <div className="flex items-center gap-3">
-                <Avatar name={p.name} color={p.color} size={40} online={p.active ? p.online : undefined} />
+                <Avatar name={p.name} color={p.color} size={46} online={p.active ? p.online : undefined} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">
+                  <Link href={`/admin/team/${p.id}`} className="block truncate rounded text-[15px] font-semibold hover:underline">
                     {p.name} {p.id === me.id && <span className="font-normal text-ink-3">(você)</span>}
-                  </p>
-                  <p className="truncate font-mono text-xs text-ink-2">{p.username}</p>
+                  </Link>
+                  <p className="truncate text-[13px] text-ink-2">@{p.username}</p>
                 </div>
                 <span
                   className={cx(
-                    "rounded-full px-2 py-0.5 text-[11px] font-medium",
-                    !p.active ? "bg-bad/15 text-[#ff6961]" : p.role === "admin" ? "bg-amber/20 text-amber" : "bg-white/10 text-ink-2",
+                    "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium",
+                    !p.active ? "bg-bad/12 text-bad-ink" : p.role === "admin" ? "bg-warn/15 text-warn-ink" : "bg-fill-2 text-ink-2",
                   )}
                 >
                   {!p.active ? "Desativada" : p.role === "admin" ? "Admin" : "Funcionário"}
                 </span>
               </div>
+
               {p.role === "member" && (
-                <div className="mt-3">
-                  <div className="mb-1.5 flex justify-between text-xs text-ink-2">
+                <div className="mt-4">
+                  <div className="mb-2 flex justify-between text-[13px] text-ink-2">
                     <span>
                       {p.groups} grupo{p.groups === 1 ? "" : "s"} · {p.total} links
                     </span>
-                    <span className="tabular-nums">{pct(p.ok + p.broken, p.total)}%</span>
+                    <span className="font-medium tabular-nums text-ink">{pct(p.ok + p.broken, p.total)}%</span>
                   </div>
                   <Progress ok={p.ok} broken={p.broken} total={p.total} />
                 </div>
               )}
-              <p className="mt-2.5 text-xs text-ink-3">Último acesso: {p.online ? "online agora" : ago(p.last_seen_at)}</p>
-              <div className="mt-3 border-t border-line pt-3">
+
+              <div className="mt-3 flex items-center justify-between gap-3 text-[13px] text-ink-2">
+                <span>{!p.active ? "Sem acesso ao painel" : p.online ? <span className="font-medium text-ok-ink">Online agora</span> : `Último acesso: ${ago(p.last_seen_at)}`}</span>
+                <Link href={`/admin/team/${p.id}`} className="inline-flex shrink-0 items-center gap-1 rounded-md py-1 font-medium text-accent-ink hover:underline">
+                  Detalhes <ArrowRight className="size-3.5" aria-hidden />
+                </Link>
+              </div>
+
+              <div className="mt-4 border-t border-line pt-4">
                 <UserActions id={p.id} active={p.active} self={p.id === me.id} />
               </div>
             </li>
           ))}
         </ul>
-      </Window>
-    </div>
+      </div>
+    </>
   );
 }

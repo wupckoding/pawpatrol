@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
@@ -9,13 +10,20 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { themeColor: "#0b0b18" };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f4f5fb" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c0d13" },
+  ],
+};
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // O tema escolhido fica num cookie, então a página já chega na cor certa (sem piscar).
+  const theme = (await cookies()).get("pp_theme")?.value === "dark" ? "dark" : "light";
   return (
-    <html lang="pt-BR" className={`${GeistSans.variable} ${GeistMono.variable} antialiased`}>
+    <html lang="pt-BR" data-theme={theme} className={`${GeistSans.variable} ${GeistMono.variable} antialiased`}>
       <body>
-        <div className="wallpaper" aria-hidden />
+        <div className="backdrop" aria-hidden />
         {children}
       </body>
     </html>

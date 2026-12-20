@@ -1,223 +1,235 @@
 @import "tailwindcss";
 
+/* ───────────── Cores: tema claro (padrão) e escuro ─────────────
+   Os componentes usam só estes nomes; trocar o tema troca tudo de uma vez. */
+:root {
+  --bg: #f4f5fb;
+  --surface: #ffffff;
+  --sunken: #f3f4fa;
+  --ink: #12131a;
+  --ink-2: #565b6e;
+  --ink-3: #6f7589;
+  --line: #e7e9f2;
+  --line-2: #cfd3e0;
+  --fill: #f3f4fa;
+  --fill-2: #e9ebf4;
+  --track: #eceef6;
+  --bar: #cdd1e2;
+
+  --accent: #5b5bf6;
+  --accent-ink: #4744d9;
+  --accent-soft: #eeeeff;
+  --ok: #17a34a;
+  --ok-ink: #12813b;
+  --bad: #ef4444;
+  --bad-ink: #cf2a2a;
+  --warn: #f59e0b;
+  --warn-ink: #a35607;
+  --amber: #ff8a00;
+
+  --shadow-card: 0 1px 2px rgb(18 19 26 / 0.04), 0 8px 24px -12px rgb(18 19 26 / 0.1);
+  --shadow-pop: 0 2px 4px rgb(18 19 26 / 0.05), 0 24px 48px -16px rgb(18 19 26 / 0.22);
+  --glow-1: rgb(91 91 246 / 0.13);
+  --glow-2: rgb(255 138 0 / 0.1);
+}
+
+[data-theme="dark"] {
+  --bg: #0c0d13;
+  --surface: #161821;
+  --sunken: #101219;
+  --ink: #f3f4f8;
+  --ink-2: #a6abbd;
+  --ink-3: #8b90a4;
+  --line: #262a37;
+  --line-2: #3a3f50;
+  --fill: #1d202b;
+  --fill-2: #282c3a;
+  --track: #242836;
+  --bar: #3b4052;
+
+  --accent: #7b7bff;
+  --accent-ink: #a9a9ff;
+  --accent-soft: #23234a;
+  --ok: #30d158;
+  --ok-ink: #5be37d;
+  --bad: #ff453a;
+  --bad-ink: #ff7b73;
+  --warn: #ffd60a;
+  --warn-ink: #ffd60a;
+  --amber: #ff9f0a;
+
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.7);
+  --shadow-pop: 0 24px 60px -16px rgb(0 0 0 / 0.8);
+  --glow-1: rgb(123 123 255 / 0.16);
+  --glow-2: rgb(255 159 10 / 0.08);
+  color-scheme: dark;
+}
+
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  --color-accent: #0a84ff;
-  --color-ok: #30d158;
-  --color-bad: #ff453a;
-  --color-warn: #ffd60a;
-  --color-amber: #ff9f0a;
-
-  --color-ink: rgb(255 255 255 / 0.94);
-  --color-ink-2: rgb(255 255 255 / 0.66);
-  --color-ink-3: rgb(255 255 255 / 0.46);
-  --color-line: rgb(255 255 255 / 0.1);
-  --color-fill: rgb(255 255 255 / 0.07);
-  --color-fill-2: rgb(255 255 255 / 0.12);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-fill: var(--fill);
+  --color-fill-2: var(--fill-2);
+  --color-track: var(--track);
+  --color-bar: var(--bar);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-ok-ink: var(--ok-ink);
+  --color-bad: var(--bad);
+  --color-bad-ink: var(--bad-ink);
+  --color-warn: var(--warn);
+  --color-warn-ink: var(--warn-ink);
+  --color-amber: var(--amber);
 
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-html {
-  color-scheme: dark;
-}
-
 body {
-  color: var(--color-ink);
+  color: var(--ink);
+  background: var(--bg);
   font-family: var(--font-sans);
-  background: #07070d;
   min-height: 100dvh;
+  transition:
+    background-color 300ms,
+    color 300ms;
 }
 
-/* Wallpaper: malha de gradientes que se move devagar, como os papéis de parede do macOS. */
-.wallpaper {
+/* Brilho suave no topo da página, que respira devagar. */
+.backdrop {
   position: fixed;
   inset: 0;
   z-index: -1;
   overflow: hidden;
-  background: #0b0b18;
-}
-.wallpaper::before {
-  content: "";
-  position: absolute;
-  inset: -25%;
-  background:
-    radial-gradient(38% 36% at 22% 22%, rgb(94 92 230 / 0.75), transparent 62%),
-    radial-gradient(32% 34% at 80% 24%, rgb(255 55 95 / 0.5), transparent 60%),
-    radial-gradient(36% 38% at 74% 80%, rgb(255 159 10 / 0.55), transparent 62%),
-    radial-gradient(38% 38% at 20% 84%, rgb(10 132 255 / 0.6), transparent 62%);
-  animation: drift 48s ease-in-out infinite alternate;
-  will-change: transform;
-}
-@keyframes drift {
-  0% {
-    transform: translate3d(-3%, -2%, 0) rotate(0deg) scale(1);
-  }
-  50% {
-    transform: translate3d(3%, 2%, 0) rotate(6deg) scale(1.08);
-  }
-  100% {
-    transform: translate3d(-2%, 4%, 0) rotate(-5deg) scale(1.03);
-  }
-}
-.wallpaper::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: rgb(6 6 14 / 0.38);
-}
-
-/* Vidro: superfícies escuras o bastante para o texto manter contraste. */
-.glass {
-  background: rgb(24 24 34 / 0.66);
-  -webkit-backdrop-filter: blur(30px) saturate(170%);
-  backdrop-filter: blur(30px) saturate(170%);
-  border: 1px solid var(--color-line);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 24px 60px -18px rgb(0 0 0 / 0.6);
-}
-.glass-thin {
-  background: rgb(24 24 34 / 0.5);
-  -webkit-backdrop-filter: blur(24px) saturate(170%);
-  backdrop-filter: blur(24px) saturate(170%);
-  border-bottom: 1px solid var(--color-line);
-}
-
-/* Dock com ampliação (o vizinho do item em foco também cresce). */
-.dock-item {
-  transition: transform 220ms var(--ease-spring);
-  transform-origin: bottom center;
-}
-@media (hover: hover) {
-  .dock-item:hover {
-    transform: translateY(-10px) scale(1.28);
-  }
-  .dock-item:hover + .dock-item,
-  .dock-item:has(+ .dock-item:hover) {
-    transform: translateY(-4px) scale(1.12);
-  }
-}
-.dock-item:active {
-  transform: scale(0.94);
-}
-.dock-tip {
-  opacity: 0;
-  transform: translateY(4px);
-  transition:
-    opacity 150ms,
-    transform 150ms;
   pointer-events: none;
 }
-.dock-item:hover .dock-tip,
-.dock-item:focus-visible .dock-tip {
-  opacity: 1;
-  transform: translateY(0);
+.backdrop::before,
+.backdrop::after {
+  content: "";
+  position: absolute;
+  width: 60vw;
+  height: 60vw;
+  max-width: 900px;
+  max-height: 900px;
+  border-radius: 50%;
+  filter: blur(80px);
+  animation: drift 26s ease-in-out infinite alternate;
+}
+.backdrop::before {
+  top: -30%;
+  left: 10%;
+  background: var(--glow-1);
+}
+.backdrop::after {
+  top: -35%;
+  right: -5%;
+  background: var(--glow-2);
+  animation-delay: -13s;
+}
+@keyframes drift {
+  to {
+    transform: translate3d(6%, 8%, 0) scale(1.15);
+  }
 }
 
-/* Entrada suave de janelas e widgets. */
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.985);
-  }
+/* Cartão: a superfície base de tudo. */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
 }
-.rise {
-  animation: rise 420ms var(--ease-spring) both;
-  animation-delay: calc(var(--i, 0) * 45ms);
-}
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-}
-.pop {
-  animation: pop 180ms var(--ease-spring) both;
-}
-@keyframes pulse-dot {
-  50% {
-    box-shadow: 0 0 0 5px rgb(48 209 88 / 0);
-  }
-}
-.online-dot {
-  box-shadow: 0 0 0 0 rgb(48 209 88 / 0.6);
-  animation: pulse-dot 2s infinite;
+.card-pop {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
 }
 
 /* ───────────── Animações ───────────── */
 
-/* Troca de página: a janela "abre" a partir do dock. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.rise {
+  animation: rise 520ms var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+}
+.pop {
+  animation: pop 220ms var(--ease-spring) both;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+.fade {
+  animation: fade 200ms ease-out both;
+}
+
+/* Troca de página. */
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(18px) scale(0.975);
-    filter: blur(6px);
+    transform: translateY(12px);
   }
 }
 .page-in {
-  animation: page-in 460ms var(--ease-spring) both;
-  transform-origin: 50% 100%;
+  animation: page-in 380ms var(--ease-spring) both;
 }
 
-/* Barra de menu desce, dock sobe. */
-@keyframes menubar-in {
-  from {
-    transform: translateY(-100%);
-  }
-}
-.menubar-in {
-  animation: menubar-in 500ms var(--ease-spring) both;
-}
-@keyframes dock-in {
+/* Barra lateral e barra inferior entram deslizando. */
+@keyframes slide-right {
   from {
     opacity: 0;
-    transform: translateY(90px);
+    transform: translateX(-24px);
   }
 }
-.dock-in {
-  animation: dock-in 650ms var(--ease-spring) 120ms both;
+.slide-right {
+  animation: slide-right 520ms var(--ease-spring) both;
 }
-/* Pulinho do ícone ao abrir um app, como no macOS. */
-@keyframes dock-bounce {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  30% {
-    transform: translateY(-18px);
-  }
-  55% {
-    transform: translateY(0);
-  }
-  75% {
-    transform: translateY(-7px);
+@keyframes slide-up {
+  from {
+    transform: translateY(100%);
   }
 }
-.dock-bounce {
-  animation: dock-bounce 620ms ease-out;
+.slide-up {
+  animation: slide-up 520ms var(--ease-spring) both;
 }
 
-/* Widgets levantam um pouco ao passar o mouse. */
-.widget {
+/* Cartões levantam ao passar o mouse. */
+.lift {
   transition:
     translate 260ms var(--ease-spring),
-    border-color 260ms,
-    box-shadow 260ms;
+    box-shadow 260ms,
+    border-color 260ms;
 }
 @media (hover: hover) {
-  .widget:hover {
+  .lift:hover {
     translate: 0 -3px;
-    border-color: rgb(255 255 255 / 0.2);
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.12),
-      0 34px 70px -20px rgb(0 0 0 / 0.75);
+    border-color: var(--line-2);
+    box-shadow: var(--shadow-pop);
   }
 }
 
-/* Anel de progresso se desenha; barras crescem. */
+/* Anel se desenha; barras crescem. */
 @keyframes ring-draw {
   from {
     stroke-dashoffset: var(--c);
@@ -246,7 +258,7 @@ body {
   animation: grow-x 800ms var(--ease-spring) 200ms both;
 }
 
-/* Linhas de lista entram em cascata. */
+/* Linhas de lista em cascata. */
 @keyframes row-in {
   from {
     opacity: 0;
@@ -258,7 +270,7 @@ body {
   animation-delay: calc(var(--i, 0) * 28ms);
 }
 
-/* Ícone de situação "carimba" quando o link é marcado. */
+/* Ícone "carimba" quando o link é marcado. */
 @keyframes stamp {
   0% {
     transform: scale(0.3);
@@ -272,7 +284,6 @@ body {
   animation: stamp 420ms var(--ease-spring) both;
 }
 
-/* Erro de formulário balança; logo do login flutua. */
 @keyframes shake {
   20%,
   60% {
@@ -288,11 +299,12 @@ body {
 }
 @keyframes float {
   50% {
-    transform: translateY(-8px) rotate(-3deg);
+    transform: translateY(-10px);
   }
 }
 .float {
-  animation: float 5s ease-in-out infinite;
+  animation: float 6s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * -1.7s);
 }
 @keyframes celebrate {
   0% {
@@ -305,6 +317,15 @@ body {
 }
 .celebrate {
   animation: celebrate 600ms var(--ease-spring) both;
+}
+@keyframes pulse-dot {
+  50% {
+    box-shadow: 0 0 0 5px transparent;
+  }
+}
+.online-dot {
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent);
+  animation: pulse-dot 2s infinite;
 }
 
 /* Quem pede menos movimento no sistema não recebe animação nenhuma. */
@@ -320,20 +341,21 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
-/* Controles */
+/* ───────────── Controles ───────────── */
+
 .field {
   width: 100%;
-  height: 40px;
+  height: 42px;
   padding: 0 12px;
-  border-radius: 10px;
-  background: rgb(0 0 0 / 0.28);
-  border: 1px solid var(--color-line);
-  color: var(--color-ink);
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  color: var(--ink);
   font-size: 14px;
   transition:
     border-color 150ms,
@@ -345,22 +367,22 @@ textarea.field {
   line-height: 1.5;
 }
 .field::placeholder {
-  color: var(--color-ink-3);
+  color: var(--ink-3);
+}
+.field:hover {
+  border-color: var(--ink-3);
 }
 .field:focus {
   outline: none;
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px rgb(10 132 255 / 0.3);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 select.field {
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff99' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b90a4' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
   padding-right: 32px;
-}
-select.field option {
-  background: #1c1c26;
 }
 
 .btn {
@@ -368,56 +390,91 @@ select.field option {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 36px;
+  height: 38px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: 12px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  background: var(--color-fill-2);
-  color: var(--color-ink);
-  border: 1px solid var(--color-line);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-2);
   transition:
     background 150ms,
-    transform 150ms,
+    border-color 150ms,
+    transform 150ms var(--ease-spring),
+    box-shadow 150ms,
     opacity 150ms;
 }
 .btn:hover {
-  background: rgb(255 255 255 / 0.18);
+  background: var(--fill);
+  border-color: var(--ink-3);
 }
 .btn:active {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 .btn-primary {
-  background: var(--color-accent);
+  background: var(--accent);
   border-color: transparent;
   color: #fff;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 .btn-primary:hover {
-  background: #339bff;
+  background: color-mix(in srgb, var(--accent) 88%, #000);
+  border-color: transparent;
+  box-shadow: 0 10px 22px -8px color-mix(in srgb, var(--accent) 80%, transparent);
 }
 .btn-danger {
-  color: #ff6961;
+  color: var(--bad-ink);
 }
 .btn-danger:hover {
-  background: rgb(255 69 58 / 0.18);
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+  border-color: var(--bad);
+}
+.btn-ok {
+  color: var(--ok-ink);
+  background: color-mix(in srgb, var(--ok) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--ok) 35%, transparent);
+}
+.btn-ok:hover {
+  background: color-mix(in srgb, var(--ok) 20%, var(--surface));
+  border-color: var(--ok);
+}
+.btn-bad {
+  color: var(--bad-ink);
+  background: color-mix(in srgb, var(--bad) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--bad) 30%, transparent);
+}
+.btn-bad:hover {
+  background: color-mix(in srgb, var(--bad) 16%, var(--surface));
+  border-color: var(--bad);
 }
 
 .label {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
-  color: var(--color-ink-2);
+  color: var(--ink-2);
   margin-bottom: 6px;
 }
 
 .scroll-thin {
   scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+/* No celular, campos com menos de 16px fazem o iPhone dar zoom ao focar. */
+@media (max-width: 640px) {
+  .field {
+    font-size: 16px;
+    height: 46px;
+  }
+  .btn {
+    height: 44px;
+  }
 }
