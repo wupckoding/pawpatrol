@@ -90,6 +90,23 @@ Também existem `joao`, `ana`, `carlos` e `bia`, com a mesma senha de funcionár
 
 ## Colocar no ar (VPS)
 
+**Jeito rápido:** entre na VPS como root e rode uma linha. Ela instala o Docker, baixa o projeto, cria senhas
+aleatórias e liga tudo; no fim mostra o endereço e a senha provisória do admin.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wupckoding/pawpatrol/main/deploy.sh | bash
+```
+
+Assim o painel abre em `http://IP-DA-VPS`. Com um domínio já apontado para a VPS, passe o domínio e o HTTPS sai sozinho:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wupckoding/pawpatrol/main/deploy.sh | bash -s -- painel.seudominio.com
+```
+
+Rodar de novo atualiza o painel e mantém o banco e as senhas.
+
+**Jeito manual:**
+
 Você precisa de uma VPS com [Docker](https://docs.docker.com/engine/install/), das portas 80 e 443 abertas e de um
 domínio apontando para o IP dela.
 
