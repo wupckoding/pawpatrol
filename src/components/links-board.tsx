@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useOptimistic, useState, useTransition } from "react";
-import { Check, ExternalLink, Folder, Inbox, MessageSquareText, PartyPopper, TriangleAlert, Undo2 } from "lucide-react";
-import { markLink } from "@/lib/actions";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
+import { Camera, Check, ClipboardPaste, Copy, ExternalLink, Folder, Inbox, LoaderCircle, MessageSquareText, PartyPopper, TriangleAlert, Undo2, X } from "lucide-react";
+import { markLink, openLink } from "@/lib/actions";
 import type { LinkRow, Status } from "@/lib/data";
 import { ago, host } from "@/lib/format";
-import { Empty, Progress, cx } from "./ui";
+import { Empty, Progress, copyText, cx } from "./ui";
+import { PassOne } from "./forms";
 
 const FILTERS: { key: Status | "all"; label: string }[] = [
   { key: "pending", label: "Pendentes" },
@@ -18,7 +20,8 @@ const PAGE = 60;
 
 type Patch = { id: string; status: Status; note?: string };
 
-export function LinksBoard({ links }: { links: LinkRow[] }) {
+/** `team`: as pessoas da equipe de quem está vendo; com elas, cada link pendente pode ser repassado. */
+export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id: string; name: string }[] }) {
   const [list, apply] = useOptimistic(links, (state, p: Patch) =>
     state.map((l) =>
       l.id !== p.id
@@ -38,6 +41,17 @@ export function LinksBoard({ links }: { links: LinkRow[] }) {
   const [kept, setKept] = useState<Set<string>>(new Set());
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
+  // Prova de trabalho: links já copiados/abertos, aviso de erro e pedido de print.
+  const [opened, setOpened] = useState<Set<string>>(new Set());
+  const [copied, setCopied] = useState<string | null>(null);
+  const [err, setErr] = useState<{ id: string; msg: string } | null>(null);
+  const [proofFor, setProofFor] = useState<{ id: string; status: Status; url: string } | null>(null);
+
+  /** Copiar ou abrir o link avisa o servidor: o tempo de verificação conta a partir daqui. */
+  const open = (id: string) => {
+    setOpened((o) => new Set(o).add(id));
+    void openLink(id);
+  };
 
   const view = (g: string, f: Status | "all") => {
     setGroup(g);
@@ -47,12 +61,22 @@ export function LinksBoard({ links }: { links: LinkRow[] }) {
     setLimit(PAGE);
   };
 
-  const mark = (id: string, status: Status, note?: string) => {
+  const mark = (id: string, status: Status, note?: string, proof?: string) => {
     setKept((k) => new Set(k).add(id));
-    setNoteFor(status === "broken" && note === undefined ? id : null);
+    setErr(null);
+    setNoteFor(null);
     start(async () => {
       apply({ id, status, note });
-      await markLink(id, status, note);
+      const res = await markLink(id, status, note, proof);
+      if (res?.needProof) {
+        setProofFor({ id, status, url: links.find((l) => l.id === id)?.url ?? "" });
+      } else if (res?.error) {
+        setErr({ id, msg: res.error });
+      } else {
+        setProofFor(null);
+        if (status === "pending") setOpened((o) => (o.delete(id) ? new Set(o) : o));
+        if (status === "broken" && note === undefined) setNoteFor(id);
+      }
     });
   };
 
@@ -152,16 +176,30 @@ export function LinksBoard({ links }: { links: LinkRow[] }) {
                     {l.status === "ok" && <Check className="size-4" strokeWidth={3} />}
                     {l.status === "broken" && <TriangleAlert className="size-4" strokeWidth={2.5} />}
                   </span>
-                  <a href={l.url} target="_blank" rel="noopener noreferrer" className="group min-w-0 flex-1 basis-60 rounded-lg" title="Abrir em nova aba">
+                  <a href={l.url} target="_blank" rel="noopener noreferrer" className="group min-w-0 flex-1 basis-60 rounded-lg" title="Abrir em nova aba" onClick={() => l.status === "pending" && open(l.id)}>
                     <span className="flex items-center gap-1.5 text-sm font-semibold">
                       <span className="truncate">{l.title || host(l.url)}</span>
                       <ExternalLink className="size-3.5 shrink-0 text-ink-3 transition-colors group-hover:text-accent" aria-hidden />
                     </span>
                     <span className="block break-all font-mono text-xs text-ink-2 group-hover:text-accent-ink">{l.url}</span>
                   </a>
-                  <div className="ml-auto flex shrink-0 items-center gap-2">
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                     {l.status === "pending" ? (
                       <>
+                        {team.length > 0 && <PassOne id={l.id} people={team} />}
+                        <button
+                          className={cx("btn h-11 sm:h-10", opened.has(l.id) && "border-accent text-accent-ink")}
+                          title="Copiar o link para abrir no seu navegador"
+                          onClick={async () => {
+                            await copyText(l.url);
+                            open(l.id);
+                            setCopied(l.id);
+                            setTimeout(() => setCopied((c) => (c === l.id ? null : c)), 1500);
+                          }}
+                        >
+                          {copied === l.id ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+                          {copied === l.id ? "Copiado" : "Copiar"}
+                        </button>
                         <button className="btn btn-ok h-11 sm:h-10" onClick={() => mark(l.id, "ok")}>
                           <Check className="size-4" strokeWidth={2.5} aria-hidden /> Funciona
                         </button>
@@ -189,6 +227,11 @@ export function LinksBoard({ links }: { links: LinkRow[] }) {
                   </div>
                 </div>
 
+                {err?.id === l.id && (
+                  <p role="alert" className="shake ml-12 mt-2 rounded-lg bg-bad/12 px-2.5 py-1.5 text-[13px] font-medium text-bad-ink">
+                    {err.msg}
+                  </p>
+                )}
                 {l.note && noteFor !== l.id && <p className="ml-12 mt-2 rounded-lg bg-warn/12 px-2.5 py-1.5 text-[13px] text-warn-ink">Obs.: {l.note}</p>}
 
                 {noteFor === l.id && l.status !== "pending" && (
@@ -223,6 +266,15 @@ export function LinksBoard({ links }: { links: LinkRow[] }) {
           </ul>
         )}
 
+        {proofFor && (
+          <ProofDialog
+            url={proofFor.url}
+            status={proofFor.status}
+            onClose={() => setProofFor(null)}
+            onSend={(image) => mark(proofFor.id, proofFor.status, undefined, image)}
+          />
+        )}
+
         {matching.length > shown.length && (
           <div className="border-t border-line p-3 text-center">
             <button className="btn" onClick={() => setLimit((n) => n + PAGE * 2)}>
@@ -232,5 +284,130 @@ export function LinksBoard({ links }: { links: LinkRow[] }) {
         )}
       </div>
     </div>
+  );
+}
+
+/* ───────────── Print como prova ───────────── */
+
+/** Reduz a imagem para caber no envio: no máximo 1600 px de largura, JPEG. */
+async function shrink(file: Blob): Promise<string> {
+  const src = await new Promise<string>((ok, fail) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => fail(r.error);
+    r.readAsDataURL(file);
+  });
+  const img = await new Promise<HTMLImageElement>((ok, fail) => {
+    const i = new Image();
+    i.onload = () => ok(i);
+    i.onerror = () => fail(new Error("imagem inválida"));
+    i.src = src;
+  });
+  const scale = Math.min(1, 1600 / img.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+  for (const quality of [0.75, 0.55, 0.4]) {
+    const out = canvas.toDataURL("image/jpeg", quality);
+    if (out.length < 1_400_000) return out;
+  }
+  throw new Error("imagem grande demais");
+}
+
+function ProofDialog({ url, status, onClose, onSend }: { url: string; status: Status; onClose: () => void; onSend: (image: string) => void }) {
+  const [image, setImage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+
+  const take = async (blob: Blob | null | undefined) => {
+    if (!blob) return;
+    setError(null);
+    try {
+      setImage(await shrink(blob));
+    } catch {
+      setError("Não consegui ler essa imagem. Tente outro print.");
+    }
+  };
+
+  // Ctrl+V em qualquer lugar da tela cola o print.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith("image/"));
+      if (item) {
+        e.preventDefault();
+        void take(item.getAsFile());
+      }
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("paste", onPaste);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  // Vai direto para o <body>: dentro do cartão, a animação de entrada prenderia o diálogo ali.
+  return createPortal(
+    <div className="fade fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal aria-label="Enviar print de prova" className="card-pop pop beam w-full max-w-lg rounded-3xl p-6">
+        <div className="flex items-start gap-3">
+          <span className="grid size-11 shrink-0 place-content-center rounded-2xl bg-accent-soft text-accent-ink">
+            <Camera className="size-5" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-semibold">Este link pede um print</h2>
+            <p className="mt-0.5 text-[13px] text-ink-2">
+              Tire um print da página aberta no seu navegador mostrando que {status === "ok" ? "ela funciona" : "ela está quebrada"}, e cole aqui.
+            </p>
+          </div>
+          <button onClick={onClose} aria-label="Fechar" className="grid size-10 shrink-0 cursor-pointer place-content-center rounded-xl text-ink-2 hover:bg-fill-2">
+            <X className="size-5" aria-hidden />
+          </button>
+        </div>
+        <p className="mt-4 break-all rounded-xl bg-fill px-3 py-2 font-mono text-xs text-ink-2">{url}</p>
+
+        <button
+          type="button"
+          onClick={() => file.current?.click()}
+          className="mt-4 grid min-h-44 w-full cursor-pointer place-content-center gap-2 overflow-hidden rounded-2xl border-2 border-dashed border-line-2 bg-sunken p-3 text-center text-sm text-ink-2 transition-colors hover:border-accent"
+        >
+          {image ? (
+            // eslint-disable-next-line @next/next/no-img-element -- prévia local de um data URL
+            <img src={image} alt="Prévia do print" className="max-h-64 rounded-lg" />
+          ) : (
+            <>
+              <ClipboardPaste className="mx-auto size-7 text-accent" aria-hidden />
+              <span>
+                Aperte <kbd className="rounded border border-line bg-fill px-1.5 py-0.5 text-xs font-medium">Ctrl</kbd> + <kbd className="rounded border border-line bg-fill px-1.5 py-0.5 text-xs font-medium">V</kbd> para colar o print
+              </span>
+              <span className="text-xs text-ink-3">ou clique para escolher um arquivo de imagem</span>
+            </>
+          )}
+        </button>
+        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => void take(e.target.files?.[0])} />
+        {error && <p className="mt-2 text-[13px] font-medium text-bad-ink">{error}</p>}
+
+        <div className="mt-5 flex gap-2">
+          <button
+            className="btn btn-primary h-11 flex-1"
+            disabled={!image || busy}
+            onClick={() => {
+              setBusy(true);
+              onSend(image!);
+            }}
+          >
+            {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
+            Enviar print e marcar
+          </button>
+          <button className="btn h-11" onClick={onClose}>
+            Cancelar
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }

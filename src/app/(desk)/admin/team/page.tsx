@@ -20,7 +20,7 @@ export default async function TeamPage() {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
         <Panel title="Nova conta" hint="A pessoa recebe uma senha provisória." i={1}>
           <div className="p-5">
-            <CreateUserForm />
+            <CreateUserForm leaders={people.filter((p) => p.active && p.role === "member").map((p) => ({ id: p.id, name: p.name }))} />
           </div>
         </Panel>
 
@@ -33,7 +33,10 @@ export default async function TeamPage() {
                   <Link href={`/admin/team/${p.id}`} className="block truncate rounded text-[15px] font-semibold hover:underline">
                     {p.name} {p.id === me.id && <span className="font-normal text-ink-3">(você)</span>}
                   </Link>
-                  <p className="truncate text-[13px] text-ink-2">@{p.username}</p>
+                  <p className="truncate text-[13px] text-ink-2">
+                    @{p.username}
+                    {p.leader_name && <span className="text-ink-3"> · equipe de {p.leader_name}</span>}
+                  </p>
                 </div>
                 <span
                   className={cx(

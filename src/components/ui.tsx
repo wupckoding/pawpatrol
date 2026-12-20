@@ -258,3 +258,19 @@ export function Empty({ icon, title, hint }: { icon: React.ReactNode; title: str
     </div>
   );
 }
+
+/** Copia um texto. Em http (sem cadeado) o navegador não libera a API moderna: usa o método antigo. */
+export async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const el = document.createElement("textarea");
+    el.value = text;
+    el.style.position = "fixed";
+    el.style.opacity = "0";
+    document.body.appendChild(el);
+    el.select();
+    document.execCommand("copy");
+    el.remove();
+  }
+}

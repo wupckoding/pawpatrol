@@ -7,6 +7,8 @@ import { ARGON } from "./password";
 export async function cleanup() {
   await pool.query("delete from sessions where expires_at < now()");
   await pool.query("delete from login_attempts where created_at < now() - interval '2 days'");
+  // Prints já avaliados saem depois de 30 dias (é a janela da nota de confiabilidade).
+  await pool.query("delete from proofs where review <> 'pending' and created_at < now() - interval '30 days'");
 }
 
 export async function bootstrap() {

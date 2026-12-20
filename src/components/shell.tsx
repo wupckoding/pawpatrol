@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Activity, LayoutGrid, Link2, ListChecks, LogOut, Moon, PawPrint, Search, Settings, Sun, Users, X } from "lucide-react";
+import { Activity, LayoutGrid, Link2, ListChecks, LogOut, Moon, PawPrint, Search, Settings, ShieldCheck, Sun, Users, X } from "lucide-react";
 import { findOwner, logout } from "@/lib/actions";
 import type { LookupHit } from "@/lib/data";
 import { ago } from "@/lib/format";
@@ -15,9 +15,11 @@ type Me = { name: string; username: string; color: string; role: "admin" | "memb
 const NAV = [
   { href: "/", label: "Início", Icon: LayoutGrid, admin: null },
   { href: "/links", label: "Meus links", Icon: ListChecks, admin: false },
+  { href: "/team", label: "Minha equipe", Icon: Users, admin: false },
   { href: "/admin/links", label: "Links", Icon: Link2, admin: true },
   { href: "/admin/team", label: "Equipe", Icon: Users, admin: true },
   { href: "/admin/activity", label: "Atividade", Icon: Activity, admin: true },
+  { href: "/admin/audit", label: "Auditoria", Icon: ShieldCheck, admin: true },
   { href: "/settings", label: "Ajustes", Icon: Settings, admin: null },
 ] as const;
 

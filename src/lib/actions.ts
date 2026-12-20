@@ -10,7 +10,7 @@ import { q, TZ } from "./db";
 import { clientIp, createSession, destroySession, getUser, sha256, COOKIE } from "./auth";
 import { ARGON, tempPassword } from "./password";
 import { parseLinkLines, urlKey, urlKeyNoQuery } from "./url";
-import { lookup, touch, type LookupHit } from "./data";
+import { lookup, rules, touch, type LookupHit } from "./data";
 
 export type FormState = { error?: string; ok?: string; secret?: string } | null;
 
@@ -113,23 +113,71 @@ export async function changePassword(_: FormState, fd: FormData): Promise<FormSt
 
 /* ───────────── links (funcionário) ───────────── */
 
+export type MarkResult = { error?: string; needProof?: boolean } | undefined;
+
+/** Registra que a pessoa copiou/abriu o link pelo painel: é daí que conta o tempo de verificação. */
+export async function openLink(id: string) {
+  const user = await actor();
+  await q("update links set opened_at = coalesce(opened_at, now()) where id = $1 and owner_id = $2 and status = 'pending'", [
+    uuid.parse(id),
+    user.id,
+  ]);
+}
+
 /**
  * Marca um link. `note`: texto novo, "" para apagar a observação, ou undefined para manter.
  * Desfazer (pending) também retira a verificação de hoje do histórico.
+ *
+ * Prova de trabalho (só para funcionário, na primeira marcação do link):
+ *   1. o link precisa ter sido copiado/aberto pelo painel, e há um tempo mínimo até marcar;
+ *   2. links sorteados (e os "quebrados", se a regra estiver ligada) pedem um print: a resposta
+ *      volta com needProof e nada é gravado até o print chegar em `proof` (data URL).
  */
-export async function markLink(id: string, status: "pending" | "ok" | "broken", note?: string) {
+export async function markLink(id: string, status: "pending" | "ok" | "broken", note?: string, proof?: string): Promise<MarkResult> {
   const user = await actor();
   const p = z
-    .object({ id: uuid, status: z.enum(["pending", "ok", "broken"]), note: z.string().trim().max(500).optional() })
-    .parse({ id, status, note });
+    .object({
+      id: uuid,
+      status: z.enum(["pending", "ok", "broken"]),
+      note: z.string().trim().max(500).optional(),
+      proof: z.string().max(1_700_000).optional(),
+    })
+    .parse({ id, status, note, proof });
+  const isAdmin = user.role === "admin";
+
+  const [link] = await q<{ status: string; url: string; expected: string | null; roll: number; waited: number | null }>(
+    `select status, url, expected, roll, extract(epoch from now() - opened_at)::int waited
+       from links where id = $1 and (owner_id = $2 or $3)`,
+    [p.id, user.id, isAdmin],
+  );
+  if (!link) return;
+
+  const first = link.status === "pending" && p.status !== "pending";
+  let image: { mime: string; data: Buffer } | null = null;
+  if (first && !isAdmin) {
+    const r = await rules();
+    if (link.waited === null) return { error: "Copie ou abra o link pelo painel antes de marcar." };
+    if (link.waited < r.minSeconds) {
+      return { error: `Rápido demais. Confira o link de verdade e marque de novo em ${r.minSeconds - link.waited}s.` };
+    }
+    if ((p.status === "broken" && r.proofBroken) || link.roll < r.proofPct) {
+      if (!p.proof) return { needProof: true };
+      const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(p.proof);
+      if (!m) return { error: "Print inválido. Cole ou escolha uma imagem." };
+      image = { mime: m[1], data: Buffer.from(m[2], "base64") };
+      if (image.data.length < 3000 || image.data.length > 1_200_000) return { error: "Print inválido: imagem vazia ou grande demais." };
+    }
+  }
+
   const rows = await q<{ prev: string }>(
     `with old as (select id, status from links where id = $3 for update)
      update links set status = $1,
             note = case when $1 = 'pending' then null when $2::text is null then note else nullif($2, '') end,
-            checked_at = case when $1 = 'pending' then null when old.status = $1 then checked_at else now() end
+            checked_at = case when $1 = 'pending' then null when old.status = $1 then checked_at else now() end,
+            opened_at = case when $1 = 'pending' then null else opened_at end
        from old
       where links.id = old.id and (links.owner_id = $4 or $5) returning old.status as prev`,
-    [p.status, p.note ?? null, p.id, user.id, user.role === "admin"],
+    [p.status, p.note ?? null, p.id, user.id, isAdmin],
   );
   if (!rows.length) return;
   if (p.status === "pending") {
@@ -138,8 +186,25 @@ export async function markLink(id: string, status: "pending" | "ok" | "broken", 
           and (created_at at time zone $3)::date = (now() at time zone $3)::date`,
       [p.id, user.id, TZ],
     );
+    await q("delete from proofs where link_id = $1 and user_id = $2 and review = 'pending'", [p.id, user.id]);
   } else if (rows[0].prev !== p.status) {
-    await q("insert into checks (link_id, user_id, status) values ($1,$2,$3)", [p.id, user.id, p.status]);
+    await q("insert into checks (link_id, user_id, status, seconds, expected) values ($1,$2,$3,$4,$5)", [
+      p.id,
+      user.id,
+      p.status,
+      first && !isAdmin ? link.waited : null,
+      isAdmin ? null : link.expected,
+    ]);
+    if (image) {
+      await q("insert into proofs (link_id, user_id, status, url, mime, data) values ($1,$2,$3,$4,$5,$6)", [
+        p.id,
+        user.id,
+        p.status,
+        link.url,
+        image.mime,
+        image.data,
+      ]);
+    }
   }
   if (user.role === "member") await touch(user.id); // verificar link é trabalho: conta como presença
   revalidatePath("/", "layout");
@@ -147,25 +212,36 @@ export async function markLink(id: string, status: "pending" | "ok" | "broken", 
 
 /* ───────────── admin: equipe ───────────── */
 
+/**
+ * Cria uma conta. O admin cria qualquer tipo; um funcionário cria só contas de funcionário,
+ * que entram na equipe dele (ele vira o líder e pode repassar links para elas).
+ */
 export async function createUser(_: FormState, fd: FormData): Promise<FormState> {
-  await admin();
+  const me = await actor();
   const parsed = z
     .object({
       name: z.string().trim().min(2).max(60),
       username: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,31}$/),
-      role: z.enum(["member", "admin"]),
+      role: z.enum(["member", "admin"]).default("member"),
+      leader: uuid.optional().or(z.literal("")),
     })
     .safeParse(Object.fromEntries(fd));
   if (!parsed.success) {
     return { error: "Informe o nome (2+ letras) e um usuário de 3 a 32 caracteres: letras sem acento, números, ponto, _ ou -." };
   }
-  const { name, username, role } = parsed.data;
-  const [{ n }] = await q<{ n: number }>("select count(*)::int n from users");
+  const { name, username } = parsed.data;
+  const role = me.role === "admin" ? parsed.data.role : "member";
+  const leader = me.role === "admin" ? (role === "member" && parsed.data.leader) || null : me.id;
+  const [{ n, mine }] = await q<{ n: number; mine: number }>(
+    "select count(*)::int n, count(*) filter (where leader_id = $1)::int mine from users",
+    [me.id],
+  );
+  if (me.role !== "admin" && mine >= 100) return { error: "Sua equipe chegou ao limite de 100 contas. Fale com o administrador." };
   const password = tempPassword();
   const rows = await q(
-    `insert into users (name, username, password_hash, role, color)
-     values ($1,$2,$3,$4,$5) on conflict do nothing returning id`,
-    [name, username, await hash(password, ARGON), role, PALETTE[n % PALETTE.length]],
+    `insert into users (name, username, password_hash, role, color, leader_id)
+     values ($1,$2,$3,$4,$5,$6) on conflict do nothing returning id`,
+    [name, username, await hash(password, ARGON), role, PALETTE[n % PALETTE.length], leader],
   );
   if (!rows.length) return { error: `Já existe alguém com o usuário “${username}”.` };
   revalidatePath("/", "layout");
@@ -173,13 +249,15 @@ export async function createUser(_: FormState, fd: FormData): Promise<FormState>
 }
 
 export async function resetPassword(userId: string): Promise<FormState> {
-  const me = await admin();
+  const me = await actor();
   const id = uuid.parse(userId);
   if (id === me.id) return { error: "Para trocar a sua própria senha, use Ajustes." };
   const password = tempPassword();
+  // O admin troca a senha de qualquer um; o líder, só de quem é da equipe dele.
   const rows = await q<{ username: string }>(
-    "update users set password_hash = $1, must_change_password = true where id = $2 returning username",
-    [await hash(password, ARGON), id],
+    `update users set password_hash = $1, must_change_password = true
+      where id = $2 and ($3 or (leader_id = $4 and role = 'member')) returning username`,
+    [await hash(password, ARGON), id, me.role === "admin", me.id],
   );
   if (!rows.length) return { error: "Conta não encontrada." };
   await q("delete from sessions where user_id = $1", [id]);
@@ -272,11 +350,172 @@ export async function resetRound(owner: string | null) {
   await admin();
   const id = owner ? uuid.parse(owner) : null;
   await q(
-    `update links set status = 'pending', note = null, checked_at = null
-      where status <> 'pending' and ($1::uuid is null or owner_id = $1)`,
+    `update links set status = 'pending', note = null, checked_at = null, opened_at = null, roll = floor(random() * 100)
+      where status <> 'pending' and owner_id is not null and ($1::uuid is null or owner_id = $1)`,
     [id],
   );
   revalidatePath("/", "layout");
+}
+
+/* ───────────── admin: estoque ───────────── */
+
+/** Carrega links no estoque (sem dono). `expected` marca o lote como links-isca, de resposta conhecida. */
+export async function stockImport(_: FormState, fd: FormData): Promise<FormState> {
+  const me = await admin();
+  const parsed = z
+    .object({ batch: z.string().trim().min(1).max(60), text: z.string().min(1), expected: z.enum(["", "ok", "broken"]).default("") })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: "Dê um nome ao lote e cole ao menos um link." };
+  const { batch, text, expected } = parsed.data;
+  if (text.length > 2_000_000) return { error: "A lista é grande demais para um envio só. Divida em partes de até 5.000 links." };
+  const { items, invalid, repeated } = parseLinkLines(text);
+  if (!items.length) return { error: "Nenhum link válido encontrado no texto." };
+  if (items.length > 5000) return { error: `Encontrei ${items.length} links; o máximo por envio é 5.000. Divida a lista.` };
+  try {
+    const keys = items.map((i) => i.key);
+    const added = await q(
+      `insert into links (url, url_key, title, batch, expected, created_by)
+       select t.url, t.url_key, t.title, $4, nullif($5, ''), $6::uuid
+         from unnest($1::text[], $2::text[], $3::text[]) with ordinality as t(url, url_key, title, ord)
+        order by t.ord
+       on conflict (url_key) where owner_id is null do nothing returning id`,
+      [items.map((i) => i.url), keys, items.map((i) => i.title), batch, expected, me.id],
+    );
+    const [{ n: owned }] = await q<{ n: number }>(
+      "select count(distinct url_key)::int n from links where url_key = any($1::text[]) and owner_id is not null",
+      [keys],
+    );
+    revalidatePath("/", "layout");
+    const dup = items.length - added.length;
+    return {
+      ok:
+        `${added.length} link(s) no estoque, lote “${batch}”${expected ? " (iscas)" : ""}.` +
+        (dup ? ` ${dup} já estavam no estoque.` : "") +
+        (repeated ? ` ${repeated} repetidos na lista.` : "") +
+        (invalid ? ` ${invalid} linha(s) sem link válido.` : "") +
+        (owned ? ` Atenção: ${owned} deste(s) link(s) já estão com algum funcionário.` : ""),
+    };
+  } catch (e) {
+    console.error("[pawpatrol] stockImport:", e);
+    return { error: "Não foi possível salvar os links. Tente de novo." };
+  }
+}
+
+/* ───────────── repasse de links ───────────── */
+
+/**
+ * Passa links para alguém. Quem pode o quê:
+ *   admin  → tira do estoque e entrega a qualquer funcionário ativo;
+ *   líder  → tira dos próprios links pendentes e entrega a alguém da equipe dele.
+ * `pick` escolhe os links: um só (`id`) ou os `n` primeiros de uma origem
+ * (`source`: lote do estoque para o admin, grupo para o líder; "*" = qualquer).
+ * Links que a pessoa já tem são pulados.
+ */
+async function transfer(
+  me: { id: string; role: "admin" | "member" },
+  to: string,
+  pick: { id: string } | { source: string; n: number },
+  group = "",
+): Promise<FormState> {
+  const isAdmin = me.role === "admin";
+  const [target] = await q<{ name: string }>(
+    "select name from users where id = $1 and active and role = 'member' and id <> $2 and ($3 or leader_id = $2)",
+    [to, me.id, isAdmin],
+  );
+  if (!target) return { error: isAdmin ? "Essa pessoa não existe mais ou está desativada." : "Essa pessoa não é da sua equipe." };
+
+  const params: unknown[] = [to, "n" in pick ? pick.n : 1, group, me.id];
+  const where = [isAdmin ? "l.owner_id is null" : "l.owner_id = $4 and l.status = 'pending'"];
+  if ("id" in pick) where.push(`l.id = $${params.push(pick.id)}`);
+  else if (pick.source !== "*") where.push(`${isAdmin ? "coalesce(l.batch, '')" : "l.group_id::text"} = $${params.push(pick.source)}`);
+
+  try {
+    const moved = await q(
+      `with picked as (
+         select l.id, coalesce(nullif($3, ''), g.name, nullif(l.batch, ''), 'Links') gname
+           from links l left join groups g on g.id = l.group_id
+          where ${where.join(" and ")}
+            and not exists (select 1 from links x where x.owner_id = $1 and x.url_key = l.url_key)
+          order by l.seq limit $2),
+       names as (select distinct on (lower(gname)) gname from picked),
+       grp as (
+         insert into groups (name, owner_id) select gname, $1::uuid from names
+         on conflict (owner_id, lower(name)) do update set name = groups.name returning id, name)
+       update links l
+          set owner_id = $1, group_id = grp.id, assigned_by = $4, assigned_at = now(),
+              opened_at = null, roll = floor(random() * 100)
+         from picked p join grp on lower(grp.name) = lower(p.gname)
+        where l.id = p.id returning l.id`,
+      params,
+    );
+    revalidatePath("/", "layout");
+    if (!moved.length) return { error: `Nenhum link para passar: a origem está vazia ou ${target.name} já tem esses links.` };
+    return { ok: `${moved.length} link(s) passados para ${target.name}.` };
+  } catch (e) {
+    console.error("[pawpatrol] transfer:", e);
+    return { error: "Não foi possível passar os links. Tente de novo." };
+  }
+}
+
+/** Passa vários links de uma vez: uma quantidade ou todos. */
+export async function passLinks(_: FormState, fd: FormData): Promise<FormState> {
+  const me = await actor();
+  const parsed = z
+    .object({
+      to: uuid,
+      source: z.string().min(1).max(80),
+      all: z.string().optional(),
+      qty: z.coerce.number().int().min(1).max(50000).optional().or(z.literal("")),
+      group: z.string().trim().max(60).default(""),
+    })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: "Escolha a pessoa e informe quantos links passar." };
+  const { to, source, all, qty, group } = parsed.data;
+  if (!all && !qty) return { error: "Informe a quantidade ou marque “todos”." };
+  return transfer(me, to, { source, n: all ? 50000 : Number(qty) }, group);
+}
+
+/** Passa um link só. */
+export async function passOne(id: string, to: string): Promise<FormState> {
+  const me = await actor();
+  return transfer(me, uuid.parse(to), { id: uuid.parse(id) });
+}
+
+/* ───────────── admin: auditoria ───────────── */
+
+/** Aprova ou recusa um print. Recusar devolve o link para "pendente": a pessoa verifica de novo. */
+export async function reviewProof(id: string, verdict: "approved" | "rejected") {
+  const me = await admin();
+  const v = z.enum(["approved", "rejected"]).parse(verdict);
+  const [proof] = await q<{ link_id: string | null; user_id: string }>(
+    "update proofs set review = $1, reviewed_by = $2, reviewed_at = now() where id = $3 and review = 'pending' returning link_id, user_id",
+    [v, me.id, uuid.parse(id)],
+  );
+  if (proof?.link_id && v === "rejected") {
+    await q(
+      `update links set status = 'pending', checked_at = null, opened_at = null,
+              note = 'Print recusado pelo administrador. Verifique o link de novo.'
+        where id = $1 and owner_id = $2 and status <> 'pending'`,
+      [proof.link_id, proof.user_id],
+    );
+  }
+  revalidatePath("/", "layout");
+}
+
+export async function saveRules(_: FormState, fd: FormData): Promise<FormState> {
+  await admin();
+  const parsed = z
+    .object({ proof_broken: z.string().optional(), proof_pct: z.coerce.number().int().min(0).max(100), min_seconds: z.coerce.number().int().min(0).max(600) })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: "Use de 0 a 100 no sorteio e de 0 a 600 segundos no tempo mínimo." };
+  const { proof_broken, proof_pct, min_seconds } = parsed.data;
+  await q(
+    `insert into settings (key, value) values ('proof_broken', $1), ('proof_pct', $2), ('min_seconds', $3)
+     on conflict (key) do update set value = excluded.value`,
+    [proof_broken ? "1" : "0", String(proof_pct), String(min_seconds)],
+  );
+  revalidatePath("/", "layout");
+  return { ok: "Regras salvas." };
 }
 
 /* ───────────── admin: de quem é este link? ───────────── */

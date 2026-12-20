@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Check, Copy, Eye, EyeOff, KeyRound, LoaderCircle, Pencil, RotateCcw, Trash2, Upload, UserPlus } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, KeyRound, LoaderCircle, Pencil, RotateCcw, Send, ShieldCheck, Trash2, Upload, UserPlus, X } from "lucide-react";
 import {
   changePassword,
   createApiKey,
@@ -9,14 +9,19 @@ import {
   deleteLink,
   importLinks,
   login,
+  passLinks,
+  passOne,
   resetPassword,
+  reviewProof,
+  saveRules,
+  stockImport,
   resetRound,
   revokeApiKey,
   saveGroup,
   setActive,
   type FormState,
 } from "@/lib/actions";
-import { cx } from "./ui";
+import { copyText, cx } from "./ui";
 
 /* ───────────── Peças comuns ───────────── */
 
@@ -61,7 +66,7 @@ export function Secret({ value }: { value: string }) {
         type="button"
         className="btn h-9 shrink-0 px-3"
         onClick={async () => {
-          await navigator.clipboard.writeText(value);
+          await copyText(value);
           setCopied(true);
           setTimeout(() => setCopied(false), 1600);
         }}
@@ -142,7 +147,7 @@ export function PasswordForm() {
 
 /* ───────────── Admin: equipe ───────────── */
 
-export function CreateUserForm() {
+export function CreateUserForm({ leaders, own }: { leaders?: { id: string; name: string }[]; own?: boolean } = {}) {
   const [state, onSubmit, pending] = useForm(createUser, (form) => form.reset());
   return (
     <form onSubmit={onSubmit} className="space-y-4">
@@ -169,15 +174,32 @@ export function CreateUserForm() {
         />
         <p className="mt-1.5 text-xs text-ink-3">De 3 a 32 letras ou números, sem espaços.</p>
       </div>
-      <div>
-        <label htmlFor="role" className="label">
-          Tipo de conta
-        </label>
-        <select id="role" name="role" className="field" defaultValue="member">
-          <option value="member">Funcionário</option>
-          <option value="admin">Administrador</option>
-        </select>
-      </div>
+      {!own && (
+        <div>
+          <label htmlFor="role" className="label">
+            Tipo de conta
+          </label>
+          <select id="role" name="role" className="field" defaultValue="member">
+            <option value="member">Funcionário</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </div>
+      )}
+      {!own && leaders && leaders.length > 0 && (
+        <div>
+          <label htmlFor="leader" className="label">
+            Equipe de <span className="font-normal text-ink-3">(opcional)</span>
+          </label>
+          <select id="leader" name="leader" className="field" defaultValue="">
+            <option value="">Ninguém (direto com o admin)</option>
+            {leaders.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <Feedback state={state} />
       {state?.secret && <p className="text-xs text-ink-2">Esta é a senha provisória. Passe para a pessoa: ela cria a própria senha no primeiro acesso.</p>}
       <Submit pending={pending} className="w-full">
@@ -187,7 +209,7 @@ export function CreateUserForm() {
   );
 }
 
-export function UserActions({ id, active, self }: { id: string; active: boolean; self: boolean }) {
+export function UserActions({ id, active, self, leader }: { id: string; active: boolean; self: boolean; leader?: boolean }) {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<FormState>(null);
   if (self) return <p className="text-xs text-ink-3">Esta é a sua conta. Troque a senha em Ajustes.</p>;
@@ -204,16 +226,18 @@ export function UserActions({ id, active, self }: { id: string; active: boolean;
         >
           <KeyRound className="size-4" aria-hidden /> Nova senha
         </button>
-        <button
-          className={cx("btn h-10 px-3 text-[13px]", active && "btn-danger")}
-          disabled={pending}
-          onClick={() => {
-            if (active && !confirm("Desativar esta conta? A pessoa perde o acesso na hora (os dados ficam guardados).")) return;
-            start(() => setActive(id, !active));
-          }}
-        >
-          {active ? "Desativar" : "Reativar"}
-        </button>
+        {!leader && (
+          <button
+            className={cx("btn h-10 px-3 text-[13px]", active && "btn-danger")}
+            disabled={pending}
+            onClick={() => {
+              if (active && !confirm("Desativar esta conta? A pessoa perde o acesso na hora (os dados ficam guardados).")) return;
+              start(() => setActive(id, !active));
+            }}
+          >
+            {active ? "Desativar" : "Reativar"}
+          </button>
+        )}
       </div>
       {result?.error && <p className="text-xs font-medium text-bad-ink">{result.error}</p>}
       {result?.secret && (
@@ -416,5 +440,233 @@ export function RevokeKeyButton({ id }: { id: string }) {
     >
       Revogar
     </button>
+  );
+}
+
+/* ───────────── Estoque e repasse de links ───────────── */
+
+/** Admin: carrega links no estoque, sem dono. Um lote pode ser de links-isca (resposta conhecida). */
+export function StockForm({ batches }: { batches: string[] }) {
+  const [text, setText] = useState("");
+  const [state, onSubmit, pending] = useForm(stockImport, () => setText(""));
+  const file = useRef<HTMLInputElement>(null);
+  const count = text.split("\n").filter((l) => l.trim()).length;
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4">
+      <div>
+        <label htmlFor="batch" className="label">
+          Lote
+        </label>
+        <input id="batch" name="batch" list="batch-list" required maxLength={60} className="field" placeholder="Ex.: Lote 01" autoComplete="off" />
+        <datalist id="batch-list">
+          {batches.filter(Boolean).map((b) => (
+            <option key={b} value={b} />
+          ))}
+        </datalist>
+        <p className="mt-1.5 text-xs text-ink-3">O nome do lote vira o nome do grupo de quem receber os links.</p>
+      </div>
+      <div>
+        <label htmlFor="expected" className="label">
+          Tipo
+        </label>
+        <select id="expected" name="expected" className="field" defaultValue="">
+          <option value="">Links normais</option>
+          <option value="ok">Iscas: eu sei que FUNCIONAM</option>
+          <option value="broken">Iscas: eu sei que estão QUEBRADOS</option>
+        </select>
+        <p className="mt-1.5 text-xs text-ink-3">Iscas testam a equipe: quem marcar diferente da resposta certa aparece na Auditoria. O funcionário não sabe quais são.</p>
+      </div>
+      <div>
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <label htmlFor="stock-text" className="label !mb-0">
+            Links <span className="font-normal text-ink-3">(um por linha)</span>
+          </label>
+          <button type="button" className="cursor-pointer rounded-md py-1 text-xs font-medium text-accent-ink hover:underline" onClick={() => file.current?.click()}>
+            Carregar .txt / .csv
+          </button>
+          <input
+            ref={file}
+            type="file"
+            accept=".txt,.csv,text/plain,text/csv"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (f) setText(await f.text());
+              e.target.value = "";
+            }}
+          />
+        </div>
+        <textarea
+          id="stock-text"
+          name="text"
+          rows={7}
+          required
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          className="field scroll-thin font-mono !text-[13px]"
+          placeholder={"https://exemplo.com/pagina\nNome do link | https://exemplo.com/outra"}
+          spellCheck={false}
+        />
+      </div>
+      <Feedback state={state} />
+      <Submit pending={pending} className="w-full">
+        <Upload className="size-4" aria-hidden /> Carregar {count > 0 ? `${count} linha${count > 1 ? "s" : ""}` : "links"} no estoque
+      </Submit>
+    </form>
+  );
+}
+
+type Source = { value: string; label: string; n: number };
+
+/**
+ * Passa links para alguém, em quantidade ou todos. O admin tira do estoque (origem = lote);
+ * o líder tira dos próprios links pendentes (origem = grupo).
+ */
+export function PassForm({ people, sources, sourceLabel, askGroup }: { people: { id: string; name: string }[]; sources: Source[]; sourceLabel: string; askGroup?: boolean }) {
+  const [state, onSubmit, pending] = useForm(passLinks, (form) => form.reset());
+  const [source, setSource] = useState("*");
+  const [all, setAll] = useState(false);
+  const total = sources.reduce((n, x) => n + x.n, 0);
+  const available = source === "*" ? total : (sources.find((x) => x.value === source)?.n ?? 0);
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4">
+      <div>
+        <label htmlFor="pass-to" className="label">
+          Para quem
+        </label>
+        <select id="pass-to" name="to" className="field" required>
+          {people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label htmlFor="pass-source" className="label">
+          {sourceLabel}
+        </label>
+        <select id="pass-source" name="source" className="field" value={source} onChange={(e) => setSource(e.target.value)}>
+          <option value="*">Qualquer um ({total})</option>
+          {sources.map((x) => (
+            <option key={x.value} value={x.value}>
+              {x.label} ({x.n})
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label htmlFor="pass-qty" className="label">
+          Quantidade
+        </label>
+        <div className="flex items-center gap-3">
+          <input id="pass-qty" name="qty" type="number" min={1} max={Math.max(1, available)} disabled={all} required={!all} className="field !w-28 disabled:opacity-50" placeholder="50" />
+          <label className="flex h-[42px] cursor-pointer items-center gap-2 text-sm text-ink-2">
+            <input type="checkbox" name="all" checked={all} onChange={(e) => setAll(e.target.checked)} className="size-4 accent-[var(--accent)]" />
+            Todos ({available})
+          </label>
+        </div>
+      </div>
+      {askGroup && (
+        <div>
+          <label htmlFor="pass-group" className="label">
+            Grupo de destino <span className="font-normal text-ink-3">(opcional)</span>
+          </label>
+          <input id="pass-group" name="group" maxLength={60} className="field" placeholder="Em branco: usa o nome do lote" autoComplete="off" />
+        </div>
+      )}
+      <Feedback state={state} />
+      <Submit pending={pending} className="w-full">
+        <Send className="size-4" aria-hidden /> Passar links
+      </Submit>
+    </form>
+  );
+}
+
+/** Passa um link só, escolhendo a pessoa numa lista. */
+export function PassOne({ id, people }: { id: string; people: { id: string; name: string }[] }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="inline-flex flex-col items-end gap-1">
+      <select
+        className="field !h-10 !w-40 !text-[13px]"
+        aria-label="Passar este link para"
+        value=""
+        disabled={pending}
+        onChange={(e) => {
+          const to = e.target.value;
+          if (to) start(async () => setError((await passOne(id, to))?.error ?? null));
+        }}
+      >
+        <option value="">{pending ? "Passando…" : "Passar para…"}</option>
+        {people.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      {error && <span className="max-w-40 text-right text-[11px] text-bad-ink">{error}</span>}
+    </span>
+  );
+}
+
+/* ───────────── Auditoria ───────────── */
+
+export function RulesForm({ rules }: { rules: { proofBroken: boolean; proofPct: number; minSeconds: number } }) {
+  const [state, onSubmit, pending] = useForm(saveRules);
+  return (
+    <form onSubmit={onSubmit} className="space-y-4">
+      <div>
+        <label htmlFor="proof_pct" className="label">
+          Print-surpresa em links que funcionam
+        </label>
+        <div className="flex items-center gap-2">
+          <input id="proof_pct" name="proof_pct" type="number" min={0} max={100} defaultValue={rules.proofPct} required className="field !w-24" />
+          <span className="text-sm text-ink-2">% dos links (sorteio)</span>
+        </div>
+        <p className="mt-1.5 text-xs text-ink-3">A pessoa só descobre que precisa do print na hora de marcar.</p>
+      </div>
+      <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+        <input type="checkbox" name="proof_broken" defaultChecked={rules.proofBroken} className="mt-0.5 size-4 accent-[var(--accent)]" />
+        <span>
+          Exigir print de todo link marcado como quebrado
+          <span className="block text-xs text-ink-3">Evita marcar “quebrado” sem abrir.</span>
+        </span>
+      </label>
+      <div>
+        <label htmlFor="min_seconds" className="label">
+          Tempo mínimo entre copiar o link e marcar
+        </label>
+        <div className="flex items-center gap-2">
+          <input id="min_seconds" name="min_seconds" type="number" min={0} max={600} defaultValue={rules.minSeconds} required className="field !w-24" />
+          <span className="text-sm text-ink-2">segundos</span>
+        </div>
+      </div>
+      <Feedback state={state} />
+      <Submit pending={pending} className="w-full">
+        <ShieldCheck className="size-4" aria-hidden /> Salvar regras
+      </Submit>
+    </form>
+  );
+}
+
+export function ReviewButtons({ id }: { id: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <div className="flex gap-2">
+      <button className="btn btn-ok h-10 flex-1" disabled={pending} onClick={() => start(() => reviewProof(id, "approved"))}>
+        <Check className="size-4" strokeWidth={2.5} aria-hidden /> Aprovar
+      </button>
+      <button
+        className="btn btn-bad h-10 flex-1"
+        disabled={pending}
+        onClick={() => confirm("Recusar este print? O link volta para pendente e a pessoa precisa verificar de novo.") && start(() => reviewProof(id, "rejected"))}
+      >
+        <X className="size-4" aria-hidden /> Recusar
+      </button>
+    </div>
   );
 }

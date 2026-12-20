@@ -116,11 +116,14 @@ export type TeamRow = {
   checks_7d: number;
   minutes_today: number;
   groups: number;
+  leader_id: string | null;
+  leader_name: string | null;
 } & Counts;
 
 export async function team() {
   return q<TeamRow>(
-    `select u.id, u.name, u.username, u.role, u.color, u.active, u.last_seen_at,
+    `select u.id, u.name, u.username, u.role, u.color, u.active, u.last_seen_at, u.leader_id,
+            (select name from users b where b.id = u.leader_id) leader_name,
             coalesce(u.active and u.last_seen_at > now() - interval '2 minutes', false) online,
             coalesce(l.total,0)::int total, coalesce(l.ok,0)::int ok,
             coalesce(l.broken,0)::int broken, coalesce(l.pending,0)::int pending,
@@ -244,5 +247,124 @@ export async function lookup(key: string, keyNoQuery: string, text: string, limi
       order by (l.url_key = $1) desc, ($2 <> '' and split_part(l.url_key, '?', 1) = $2) desc, u.active desc, l.seq desc
       limit $5`,
     [key, keyNoQuery, text, like(text), limit],
+  );
+}
+
+/* ───────────── Estoque (links sem dono, esperando distribuição) ───────────── */
+
+export type StockBatch = { batch: string; n: number; controls: number };
+
+export async function stock() {
+  return q<StockBatch>(
+    `select coalesce(batch, '') batch, count(*)::int n, count(expected)::int controls
+       from links where owner_id is null group by 1 order by min(seq)`,
+  );
+}
+
+export type StockLink = { id: string; url: string; title: string | null; batch: string | null; expected: "ok" | "broken" | null };
+
+export async function stockLinks(batch: string | null, limit = 40) {
+  return q<StockLink>(
+    `select id, url, title, batch, expected from links
+      where owner_id is null and ($1::text is null or coalesce(batch, '') = $1)
+      order by seq limit $2`,
+    [batch, limit],
+  );
+}
+
+/* ───────────── Equipe de um líder ───────────── */
+
+/** As pessoas que este usuário trouxe (contas criadas por ele). */
+export async function reportsOf(leaderId: string) {
+  return (await team()).filter((p) => p.leader_id === leaderId);
+}
+
+/* ───────────── Prova de trabalho ───────────── */
+
+export type Rules = { proofBroken: boolean; proofPct: number; minSeconds: number };
+const DEFAULT_RULES: Rules = { proofBroken: true, proofPct: 20, minSeconds: 5 };
+
+export async function rules(): Promise<Rules> {
+  const rows = await q<{ key: string; value: string }>("select key, value from settings");
+  const m = new Map(rows.map((r) => [r.key, r.value]));
+  const num = (k: string, d: number, max: number) => {
+    const n = Number(m.get(k));
+    return Number.isFinite(n) && m.has(k) ? Math.max(0, Math.min(max, Math.round(n))) : d;
+  };
+  return {
+    proofBroken: m.has("proof_broken") ? m.get("proof_broken") === "1" : DEFAULT_RULES.proofBroken,
+    proofPct: num("proof_pct", DEFAULT_RULES.proofPct, 100),
+    minSeconds: num("min_seconds", DEFAULT_RULES.minSeconds, 600),
+  };
+}
+
+export type AuditRow = {
+  id: string;
+  name: string;
+  color: string;
+  leader_name: string | null;
+  checks: number;
+  median_s: number | null;
+  controls: number;
+  controls_ok: number;
+  proofs_ok: number;
+  proofs_bad: number;
+  proofs_wait: number;
+  /** 0 a 100, ou null quando ainda não há isca nem print avaliado. */
+  score: number | null;
+};
+
+/** Confiabilidade de cada funcionário nos últimos 30 dias. */
+export async function audit() {
+  const rows = await q<Omit<AuditRow, "score">>(
+    `select u.id, u.name, u.color, (select name from users b where b.id = u.leader_id) leader_name,
+            coalesce(c.checks, 0)::int checks, c.median_s::int median_s,
+            coalesce(c.controls, 0)::int controls, coalesce(c.controls_ok, 0)::int controls_ok,
+            coalesce(p.ok, 0)::int proofs_ok, coalesce(p.bad, 0)::int proofs_bad, coalesce(p.wait, 0)::int proofs_wait
+       from users u
+       left join (
+         select user_id, count(*) checks,
+                percentile_cont(0.5) within group (order by seconds) filter (where seconds is not null) median_s,
+                count(*) filter (where expected is not null) controls,
+                count(*) filter (where expected = status) controls_ok
+           from checks where created_at > now() - interval '30 days' group by 1) c on c.user_id = u.id
+       left join (
+         select user_id,
+                count(*) filter (where review = 'approved') ok,
+                count(*) filter (where review = 'rejected') bad,
+                count(*) filter (where review = 'pending') wait
+           from proofs where created_at > now() - interval '30 days' group by 1) p on p.user_id = u.id
+      where u.role = 'member' and u.active
+      order by u.name`,
+  );
+  return rows.map((r): AuditRow => {
+    const total = r.controls + r.proofs_ok + r.proofs_bad;
+    return { ...r, score: total ? Math.round(((r.controls_ok + r.proofs_ok) / total) * 100) : null };
+  });
+}
+
+export type ProofRow = { id: string; user_name: string; user_color: string; status: "ok" | "broken"; url: string; created_at: Date };
+
+export async function proofQueue(limit = 24) {
+  const [{ n }] = await q<{ n: number }>("select count(*)::int n from proofs where review = 'pending'");
+  const rows = await q<ProofRow>(
+    `select p.id, u.name user_name, u.color user_color, p.status, p.url, p.created_at
+       from proofs p join users u on u.id = p.user_id
+      where p.review = 'pending' order by p.created_at limit $1`,
+    [limit],
+  );
+  return { rows, total: n };
+}
+
+export type Miss = { id: string; name: string; color: string; status: string; expected: string; url: string | null; created_at: Date };
+
+/** Iscas que alguém marcou errado (últimos 30 dias). */
+export async function misses(limit = 20) {
+  return q<Miss>(
+    `select c.id::text, u.name, u.color, c.status, c.expected, l.url, c.created_at
+       from checks c join users u on u.id = c.user_id left join links l on l.id = c.link_id
+      where c.expected is not null and c.expected <> c.status and c.created_at > now() - interval '30 days'
+      order by c.created_at desc limit $1`,
+    [limit],
   );
 }

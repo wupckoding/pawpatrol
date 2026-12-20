@@ -85,4 +85,47 @@ create table if not exists api_keys (
   last_used_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+-- Equipes: quem criou a conta de quem (o líder repassa links para a própria equipe).
+alter table users add column if not exists leader_id uuid references users(id) on delete set null;
+create index if not exists users_leader_idx on users (leader_id);
+
+-- Estoque: link sem dono (owner_id nulo) espera o admin distribuir. "batch" é o lote do envio.
+alter table links alter column owner_id drop not null;
+alter table links alter column group_id drop not null;
+alter table links add column if not exists batch text;
+create unique index if not exists links_stock_key on links (url_key) where owner_id is null;
+alter table links add column if not exists assigned_by uuid references users(id) on delete set null;
+alter table links add column if not exists assigned_at timestamptz;
+
+-- Prova de trabalho.
+--   expected: resposta conhecida de um link-isca (só o admin vê)
+--   opened_at: quando a pessoa copiou/abriu o link pelo painel
+--   roll: sorteio de 0 a 99 que decide se o link pede print
+alter table links add column if not exists expected text check (expected in ('ok','broken'));
+alter table links add column if not exists opened_at timestamptz;
+alter table links add column if not exists roll smallint not null default (floor(random() * 100));
+alter table checks add column if not exists seconds int;
+alter table checks add column if not exists expected text;
+
+create table if not exists proofs (
+  id uuid primary key default gen_random_uuid(),
+  link_id uuid references links(id) on delete set null,
+  user_id uuid not null references users(id) on delete cascade,
+  status text not null check (status in ('ok','broken')),
+  url text not null,
+  mime text not null,
+  data bytea not null,
+  review text not null default 'pending' check (review in ('pending','approved','rejected')),
+  reviewed_by uuid references users(id) on delete set null,
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists proofs_review_idx on proofs (review, created_at);
+create index if not exists proofs_user_idx on proofs (user_id, created_at);
+
+create table if not exists settings (
+  key text primary key,
+  value text not null
+);
 `;
