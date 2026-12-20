@@ -1,0 +1,86 @@
+/** Schema idempotente, aplicado no boot do servidor. */
+export const SCHEMA = `
+create table if not exists users (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  username text not null,
+  password_hash text not null,
+  role text not null default 'member' check (role in ('admin','member')),
+  active boolean not null default true,
+  color text not null default '#0a84ff',
+  must_change_password boolean not null default true,
+  last_seen_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists users_username_key on users (lower(username));
+
+create table if not exists sessions (
+  token_hash text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  expires_at timestamptz not null,
+  ip text,
+  user_agent text,
+  created_at timestamptz not null default now()
+);
+create index if not exists sessions_user_idx on sessions (user_id);
+
+create table if not exists login_attempts (
+  id bigserial primary key,
+  username text not null,
+  ip text not null,
+  success boolean not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists login_attempts_idx on login_attempts (created_at);
+
+create table if not exists groups (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  owner_id uuid not null references users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists groups_owner_name_key on groups (owner_id, lower(name));
+
+create table if not exists links (
+  id uuid primary key default gen_random_uuid(),
+  url text not null,
+  url_key text not null,
+  title text,
+  group_id uuid not null references groups(id) on delete cascade,
+  owner_id uuid not null references users(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending','ok','broken')),
+  note text,
+  checked_at timestamptz,
+  created_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  seq bigserial
+);
+create unique index if not exists links_group_url_key on links (group_id, url_key);
+create index if not exists links_owner_idx on links (owner_id);
+create index if not exists links_url_key_idx on links (url_key);
+
+create table if not exists checks (
+  id bigserial primary key,
+  link_id uuid not null references links(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  status text not null check (status in ('ok','broken')),
+  created_at timestamptz not null default now()
+);
+create index if not exists checks_user_time_idx on checks (user_id, created_at);
+
+create table if not exists activity_days (
+  user_id uuid not null references users(id) on delete cascade,
+  day date not null,
+  active_minutes int not null default 0,
+  primary key (user_id, day)
+);
+
+create table if not exists api_keys (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  key_hash text not null unique,
+  created_by uuid references users(id) on delete set null,
+  last_used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+`;

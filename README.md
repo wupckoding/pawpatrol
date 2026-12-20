@@ -1,36 +1,82 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PawPatrol
 
-## Getting Started
+Painel interno do time: cada funcionário tem sua conta, seus grupos e seus links para verificar.
+O admin envia os links, acompanha quem está trabalhando e descobre de quem é cada link.
 
-First, run the development server:
+## O que tem
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Mesa estilo macOS**: barra de menu, dock, janelas e widgets (progresso, ranking, online agora, relógio).
+- **Funcionário**: vê só os próprios links, por grupo; marca *Funciona* / *Quebrado*, com observação.
+- **Admin**: cria contas, envia links em lote (colar ou .txt/.csv), filtra, inicia "nova rodada".
+- **Atividade**: links verificados por dia, tempo ativo, quem está online, quem está parado.
+- **De quem é o link?** `⌘K` / `Ctrl+K` no painel, ou `GET /api/v1/lookup?url=...` com chave de API (Ajustes).
+
+## Stack
+
+Next.js 16 (App Router, Server Actions) · TypeScript · Tailwind CSS 4 · PostgreSQL 16 · Docker + Caddy (HTTPS automático).
+
+Segurança: senhas com Argon2id, sessões em cookie `httpOnly` com apenas o hash no banco, bloqueio após 8 logins
+errados em 15 min, SQL sempre parametrizado, validação com Zod, cabeçalhos de segurança (CSP, HSTS, anti-iframe),
+permissão conferida no servidor em toda página e ação.
+
+## Como o projeto está organizado
+
+```
+src/
+├─ app/                      Telas (cada pasta é um endereço do painel)
+│  ├─ login/                 Tela de entrada
+│  ├─ trocar-senha/          Primeiro acesso: criar a própria senha
+│  ├─ (desk)/                Tudo que aparece depois do login (a "mesa")
+│  │  ├─ page.tsx            Início: widgets do funcionário ou do admin
+│  │  ├─ links/              Meus links (funcionário)
+│  │  ├─ settings/           Ajustes: senha e chaves de API
+│  │  └─ admin/              Só admin: links, equipe, atividade
+│  ├─ api/heartbeat/         Registra o tempo ativo (1 chamada por minuto)
+│  ├─ api/v1/lookup/         "De quem é este link?" para outros painéis
+│  └─ globals.css            Cores, vidro, dock e todas as animações
+├─ components/               Peças visuais
+│  ├─ shell.tsx              Barra de menu, dock, busca ⌘K e presença
+│  ├─ ui.tsx                 Janela, widget, anel, barras, avatar, etiquetas
+│  ├─ links-board.tsx        Lista de links do funcionário
+│  ├─ forms.tsx              Todos os formulários e botões de ação
+│  ├─ clock-widget.tsx       Relógio analógico
+│  └─ count-up.tsx           Números que contam de 0 até o valor
+├─ lib/                      Regras e dados (nada visual)
+│  ├─ actions.ts             Tudo que altera dados: login, marcar link, enviar links...
+│  ├─ data.ts                Todas as consultas de leitura
+│  ├─ auth.ts                Sessão e permissões
+│  ├─ schema.ts              Tabelas do banco
+│  ├─ bootstrap.ts           Cria tabelas e o admin inicial ao ligar
+│  ├─ url.ts                 Normaliza links e lê a lista colada pelo admin
+│  ├─ format.ts              "há 3 min", "1h 20min", porcentagens
+│  └─ db.ts / password.ts    Conexão com o banco e regras de senha
+└─ proxy.ts                  Sem sessão, manda para o login
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Regra simples: **tela** em `app/`, **peça visual** em `components/`, **regra ou dado** em `lib/`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Rodar local
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+cp .env.example .env   # ajuste DATABASE_URL para o seu Postgres local, ex.:
+# DATABASE_URL=postgres://postgres@127.0.0.1:5432/pawpatrol
+npm install
+npm run dev
+```
 
-## Learn More
+As tabelas e o admin inicial são criados sozinhos no primeiro boot.
 
-To learn more about Next.js, take a look at the following resources:
+## Deploy na VPS
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Pré-requisitos: Docker instalado e um domínio apontando para o IP da VPS.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+cp .env.example .env    # preencha senhas e DOMAIN
+docker compose up -d --build
+```
 
-## Deploy on Vercel
+Backup do banco:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+docker compose exec db pg_dump -U pawpatrol pawpatrol | gzip > backup-$(date +%F).sql.gz
+```

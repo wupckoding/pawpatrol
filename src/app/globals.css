@@ -1,26 +1,423 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --color-accent: #0a84ff;
+  --color-ok: #30d158;
+  --color-bad: #ff453a;
+  --color-warn: #ffd60a;
+  --color-amber: #ff9f0a;
+
+  --color-ink: rgb(255 255 255 / 0.94);
+  --color-ink-2: rgb(255 255 255 / 0.66);
+  --color-ink-3: rgb(255 255 255 / 0.46);
+  --color-line: rgb(255 255 255 / 0.1);
+  --color-fill: rgb(255 255 255 / 0.07);
+  --color-fill-2: rgb(255 255 255 / 0.12);
+
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  background: #07070d;
+  min-height: 100dvh;
+}
+
+/* Wallpaper: malha de gradientes que se move devagar, como os papéis de parede do macOS. */
+.wallpaper {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: #0b0b18;
+}
+.wallpaper::before {
+  content: "";
+  position: absolute;
+  inset: -25%;
+  background:
+    radial-gradient(38% 36% at 22% 22%, rgb(94 92 230 / 0.75), transparent 62%),
+    radial-gradient(32% 34% at 80% 24%, rgb(255 55 95 / 0.5), transparent 60%),
+    radial-gradient(36% 38% at 74% 80%, rgb(255 159 10 / 0.55), transparent 62%),
+    radial-gradient(38% 38% at 20% 84%, rgb(10 132 255 / 0.6), transparent 62%);
+  animation: drift 48s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes drift {
+  0% {
+    transform: translate3d(-3%, -2%, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, 2%, 0) rotate(6deg) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-2%, 4%, 0) rotate(-5deg) scale(1.03);
+  }
+}
+.wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(6 6 14 / 0.38);
+}
+
+/* Vidro: superfícies escuras o bastante para o texto manter contraste. */
+.glass {
+  background: rgb(24 24 34 / 0.66);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  backdrop-filter: blur(30px) saturate(170%);
+  border: 1px solid var(--color-line);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 24px 60px -18px rgb(0 0 0 / 0.6);
+}
+.glass-thin {
+  background: rgb(24 24 34 / 0.5);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+  border-bottom: 1px solid var(--color-line);
+}
+
+/* Dock com ampliação (o vizinho do item em foco também cresce). */
+.dock-item {
+  transition: transform 220ms var(--ease-spring);
+  transform-origin: bottom center;
+}
+@media (hover: hover) {
+  .dock-item:hover {
+    transform: translateY(-10px) scale(1.28);
+  }
+  .dock-item:hover + .dock-item,
+  .dock-item:has(+ .dock-item:hover) {
+    transform: translateY(-4px) scale(1.12);
+  }
+}
+.dock-item:active {
+  transform: scale(0.94);
+}
+.dock-tip {
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 150ms,
+    transform 150ms;
+  pointer-events: none;
+}
+.dock-item:hover .dock-tip,
+.dock-item:focus-visible .dock-tip {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Entrada suave de janelas e widgets. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+.rise {
+  animation: rise 420ms var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.pop {
+  animation: pop 180ms var(--ease-spring) both;
+}
+@keyframes pulse-dot {
+  50% {
+    box-shadow: 0 0 0 5px rgb(48 209 88 / 0);
+  }
+}
+.online-dot {
+  box-shadow: 0 0 0 0 rgb(48 209 88 / 0.6);
+  animation: pulse-dot 2s infinite;
+}
+
+/* ───────────── Animações ───────────── */
+
+/* Troca de página: a janela "abre" a partir do dock. */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.975);
+    filter: blur(6px);
+  }
+}
+.page-in {
+  animation: page-in 460ms var(--ease-spring) both;
+  transform-origin: 50% 100%;
+}
+
+/* Barra de menu desce, dock sobe. */
+@keyframes menubar-in {
+  from {
+    transform: translateY(-100%);
+  }
+}
+.menubar-in {
+  animation: menubar-in 500ms var(--ease-spring) both;
+}
+@keyframes dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(90px);
+  }
+}
+.dock-in {
+  animation: dock-in 650ms var(--ease-spring) 120ms both;
+}
+/* Pulinho do ícone ao abrir um app, como no macOS. */
+@keyframes dock-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-18px);
+  }
+  55% {
+    transform: translateY(0);
+  }
+  75% {
+    transform: translateY(-7px);
+  }
+}
+.dock-bounce {
+  animation: dock-bounce 620ms ease-out;
+}
+
+/* Widgets levantam um pouco ao passar o mouse. */
+.widget {
+  transition:
+    translate 260ms var(--ease-spring),
+    border-color 260ms,
+    box-shadow 260ms;
+}
+@media (hover: hover) {
+  .widget:hover {
+    translate: 0 -3px;
+    border-color: rgb(255 255 255 / 0.2);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      0 34px 70px -20px rgb(0 0 0 / 0.75);
+  }
+}
+
+/* Anel de progresso se desenha; barras crescem. */
+@keyframes ring-draw {
+  from {
+    stroke-dashoffset: var(--c);
+  }
+}
+.ring-draw {
+  animation: ring-draw 1100ms var(--ease-spring) 250ms both;
+}
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+.grow-y {
+  transform-origin: bottom;
+  animation: grow-y 700ms var(--ease-spring) both;
+  animation-delay: calc(200ms + var(--i, 0) * 55ms);
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.grow-x {
+  transform-origin: left;
+  animation: grow-x 800ms var(--ease-spring) 200ms both;
+}
+
+/* Linhas de lista entram em cascata. */
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+.row-in {
+  animation: row-in 360ms var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+
+/* Ícone de situação "carimba" quando o link é marcado. */
+@keyframes stamp {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.25);
+  }
+}
+.stamp {
+  animation: stamp 420ms var(--ease-spring) both;
+}
+
+/* Erro de formulário balança; logo do login flutua. */
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+.shake {
+  animation: shake 380ms ease-in-out;
+}
+@keyframes float {
+  50% {
+    transform: translateY(-8px) rotate(-3deg);
+  }
+}
+.float {
+  animation: float 5s ease-in-out infinite;
+}
+@keyframes celebrate {
+  0% {
+    transform: scale(0.4) rotate(-20deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.2) rotate(8deg);
+  }
+}
+.celebrate {
+  animation: celebrate 600ms var(--ease-spring) both;
+}
+
+/* Quem pede menos movimento no sistema não recebe animação nenhuma. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Controles */
+.field {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.28);
+  border: 1px solid var(--color-line);
+  color: var(--color-ink);
+  font-size: 14px;
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
+}
+textarea.field {
+  height: auto;
+  padding: 10px 12px;
+  line-height: 1.5;
+}
+.field::placeholder {
+  color: var(--color-ink-3);
+}
+.field:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgb(10 132 255 / 0.3);
+}
+select.field {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23ffffff99' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+}
+select.field option {
+  background: #1c1c26;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  background: var(--color-fill-2);
+  color: var(--color-ink);
+  border: 1px solid var(--color-line);
+  transition:
+    background 150ms,
+    transform 150ms,
+    opacity 150ms;
+}
+.btn:hover {
+  background: rgb(255 255 255 / 0.18);
+}
+.btn:active {
+  transform: scale(0.97);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: var(--color-accent);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+.btn-primary:hover {
+  background: #339bff;
+}
+.btn-danger {
+  color: #ff6961;
+}
+.btn-danger:hover {
+  background: rgb(255 69 58 / 0.18);
+}
+
+.label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-ink-2);
+  margin-bottom: 6px;
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
 }
