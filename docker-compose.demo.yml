@@ -1,0 +1,27 @@
+# Demonstração local: sobe o painel em http://localhost:3000 com dados e contas de exemplo.
+#   docker compose -f docker-compose.demo.yml up --build
+# NÃO use em produção: as senhas de demonstração são públicas.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pawpatrol
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: pawpatrol
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pawpatrol"]
+      interval: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://pawpatrol:demo@db:5432/pawpatrol
+      SEED_DEMO: "true"
+      COOKIE_SECURE: "false"
+      APP_TZ: America/Sao_Paulo
+    ports:
+      - "3000:3000"

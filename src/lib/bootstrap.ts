@@ -5,6 +5,10 @@ import { ARGON } from "./password";
 
 export async function bootstrap() {
   await pool.query(SCHEMA);
+  if (process.env.SEED_DEMO === "true") {
+    const { seedDemo } = await import("./demo");
+    await seedDemo();
+  }
   const { rows } = await pool.query("select 1 from users where role = 'admin' limit 1");
   if (rows.length === 0) {
     const username = (process.env.ADMIN_USERNAME || "admin").trim().toLowerCase();

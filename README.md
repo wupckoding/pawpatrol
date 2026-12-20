@@ -1,25 +1,152 @@
+<div align="center">
+
+<img src="src/app/icon.svg" width="88" alt="PawPatrol" />
+
 # PawPatrol
 
-Painel interno do time: cada funcionário tem sua conta, seus grupos e seus links para verificar.
-O admin envia os links, acompanha quem está trabalhando e descobre de quem é cada link.
+**O painel do time: cada pessoa com seus links, e você sabendo quem está trabalhando.**
 
-## O que tem
+![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=fff)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-06b6d4?logo=tailwindcss&logoColor=fff)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169e1?logo=postgresql&logoColor=fff)
+![Docker](https://img.shields.io/badge/Docker-pronto-2496ed?logo=docker&logoColor=fff)
 
-- **Mesa estilo macOS**: barra de menu, dock, janelas e widgets (progresso, ranking, online agora, relógio).
-- **Funcionário**: vê só os próprios links, por grupo; marca *Funciona* / *Quebrado*, com observação.
-- **Admin**: cria contas, envia links em lote (colar ou .txt/.csv), filtra, inicia "nova rodada".
-- **Atividade**: links verificados por dia, tempo ativo, quem está online, quem está parado.
-- **De quem é o link?** `⌘K` / `Ctrl+K` no painel, ou `GET /api/v1/lookup?url=...` com chave de API (Ajustes).
+<img src="docs/screenshots/admin-inicio.jpg" alt="Mesa do administrador com widgets" width="100%" />
 
-## Stack
+</div>
 
-Next.js 16 (App Router, Server Actions) · TypeScript · Tailwind CSS 4 · PostgreSQL 16 · Docker + Caddy (HTTPS automático).
+## O que é
 
-Segurança: senhas com Argon2id, sessões em cookie `httpOnly` com apenas o hash no banco, bloqueio após 8 logins
-errados em 15 min, SQL sempre parametrizado, validação com Zod, cabeçalhos de segurança (CSP, HSTS, anti-iframe),
-permissão conferida no servidor em toda página e ação.
+Um painel interno no estilo macOS — barra de menu, dock, janelas e widgets — para organizar um time que
+verifica links todos os dias.
+
+- O **admin** cria as contas, envia os links de cada funcionário e acompanha o andamento.
+- O **funcionário** vê só os próprios links, separados por grupo, e marca cada um como *Funciona* ou *Quebrado*.
+- Qualquer link pode ser rastreado até o funcionário e o grupo de onde veio.
+
+## Telas
+
+| Funcionário: meus links | Admin: quem está trabalhando |
+| :---: | :---: |
+| <img src="docs/screenshots/funcionario-links.jpg" alt="Lista de links do funcionário" /> | <img src="docs/screenshots/admin-atividade.jpg" alt="Atividade do time" /> |
+| **Admin: envio e lista de links** | **De quem é este link?** (`⌘K`) |
+| <img src="docs/screenshots/admin-links.jpg" alt="Envio de links" /> | <img src="docs/screenshots/de-quem-e-o-link.jpg" alt="Busca do dono do link" /> |
+| **Admin: equipe** | **Funcionário: início** |
+| <img src="docs/screenshots/admin-equipe.jpg" alt="Equipe" /> | <img src="docs/screenshots/funcionario-inicio.jpg" alt="Início do funcionário" /> |
+
+<div align="center">
+<img src="docs/screenshots/login.jpg" alt="Tela de login" width="62%" />
+&nbsp;
+<img src="docs/screenshots/celular-links.jpg" alt="No celular" width="18%" />
+</div>
+
+## Recursos
+
+| | |
+| --- | --- |
+| **Contas** | Só o admin cria. Senha provisória, com troca obrigatória no primeiro acesso. |
+| **Links por grupo** | Envio em lote: colar a lista ou carregar `.txt` / `.csv`. Duplicados e linhas inválidas são ignorados. |
+| **Verificação** | *Funciona* / *Quebrado*, observação opcional e desfazer. |
+| **Nova rodada** | Volta os links para "pendente" (de uma pessoa ou do time) sem apagar o histórico. |
+| **Atividade** | Links verificados por dia, tempo ativo, quem está online e quem está parado. |
+| **De quem é o link?** | `⌘K` / `Ctrl+K` no painel, ou pela API para integrar com outro sistema. |
+| **Widgets** | Progresso, ranking do dia, online agora, gráfico de 7 dias e relógio. |
+| **Animações** | Em todo o painel; desligadas para quem usa "reduzir movimento" no sistema. |
+
+## Ver funcionando em 1 minuto (demonstração)
+
+Com o [Docker](https://docs.docker.com/get-docker/) instalado:
+
+```bash
+git clone https://github.com/wupckoding/pawpatrol.git
+```
+
+```bash
+cd pawpatrol
+```
+
+```bash
+docker compose -f docker-compose.demo.yml up --build
+```
+
+Abra <http://localhost:3000> e entre com uma das contas de exemplo:
+
+| Papel | Usuário | Senha |
+| --- | --- | --- |
+| Administrador | `admin` | `PawPatrol-Admin-1` |
+| Funcionária | `maria` | `PawPatrol-Func-1` |
+
+Também existem `joao`, `ana`, `carlos` e `bia`, com a mesma senha de funcionário.
+
+> [!WARNING]
+> As contas de exemplo só existem quando `SEED_DEMO=true`. Nunca ligue essa opção em produção: as senhas são públicas.
+
+## Colocar no ar (VPS)
+
+Você precisa de uma VPS com Docker e de um domínio apontando para o IP dela.
+
+```bash
+cp .env.example .env
+```
+
+Preencha no `.env` as senhas e o `DOMAIN`, depois:
+
+```bash
+docker compose up -d --build
+```
+
+O Caddy emite o certificado HTTPS sozinho. As tabelas e o admin inicial (`ADMIN_USERNAME` / `ADMIN_PASSWORD`)
+são criados no primeiro boot, e a troca de senha é exigida no primeiro login.
+
+Backup do banco:
+
+```bash
+docker compose exec db pg_dump -U pawpatrol pawpatrol | gzip > backup-$(date +%F).sql.gz
+```
+
+## Integração: de qual funcionário veio este link?
+
+Crie uma chave em **Ajustes → Integração com outro painel** e chame:
+
+```bash
+curl -G "https://SEU-DOMINIO/api/v1/lookup" \
+  --data-urlencode "url=https://exemplo.com/pagina" \
+  -H "Authorization: Bearer pp_SUA_CHAVE"
+```
+
+```json
+{
+  "url": "https://exemplo.com/pagina",
+  "found": true,
+  "matches": [
+    {
+      "url": "https://exemplo.com/pagina",
+      "title": "Página de exemplo",
+      "status": "ok",
+      "checked_at": "2026-12-20T18:58:57.672Z",
+      "group": "Grupo 01",
+      "employee": { "name": "Maria Souza", "username": "maria" }
+    }
+  ]
+}
+```
+
+A comparação ignora `http/https`, `www.` e a barra final.
+
+## Segurança
+
+- Senhas com **Argon2id**; no banco fica só o hash.
+- Sessão em cookie `httpOnly`; o banco guarda apenas o hash do token.
+- Bloqueio após **8 logins errados em 15 minutos**.
+- SQL sempre parametrizado e entradas validadas com Zod.
+- Permissão conferida **no servidor** em toda página e em toda ação.
+- Cabeçalhos de segurança: CSP, HSTS, bloqueio de iframe e `noindex`.
+- O banco não fica exposto na internet, só dentro da rede do Docker.
 
 ## Como o projeto está organizado
+
+Regra simples: **tela** em `app/`, **peça visual** em `components/`, **regra ou dado** em `lib/`.
 
 ```
 src/
@@ -31,52 +158,51 @@ src/
 │  │  ├─ links/              Meus links (funcionário)
 │  │  ├─ settings/           Ajustes: senha e chaves de API
 │  │  └─ admin/              Só admin: links, equipe, atividade
-│  ├─ api/heartbeat/         Registra o tempo ativo (1 chamada por minuto)
-│  ├─ api/v1/lookup/         "De quem é este link?" para outros painéis
+│  ├─ api/heartbeat/         Registra o tempo ativo
+│  ├─ api/v1/lookup/         "De quem é este link?" para outros sistemas
 │  └─ globals.css            Cores, vidro, dock e todas as animações
 ├─ components/               Peças visuais
 │  ├─ shell.tsx              Barra de menu, dock, busca ⌘K e presença
 │  ├─ ui.tsx                 Janela, widget, anel, barras, avatar, etiquetas
 │  ├─ links-board.tsx        Lista de links do funcionário
-│  ├─ forms.tsx              Todos os formulários e botões de ação
+│  ├─ forms.tsx              Formulários e botões de ação
 │  ├─ clock-widget.tsx       Relógio analógico
 │  └─ count-up.tsx           Números que contam de 0 até o valor
 ├─ lib/                      Regras e dados (nada visual)
-│  ├─ actions.ts             Tudo que altera dados: login, marcar link, enviar links...
+│  ├─ actions.ts             Tudo que altera dados: login, marcar link, enviar links…
 │  ├─ data.ts                Todas as consultas de leitura
 │  ├─ auth.ts                Sessão e permissões
 │  ├─ schema.ts              Tabelas do banco
 │  ├─ bootstrap.ts           Cria tabelas e o admin inicial ao ligar
+│  ├─ demo.ts                Dados de demonstração (só com SEED_DEMO=true)
 │  ├─ url.ts                 Normaliza links e lê a lista colada pelo admin
 │  ├─ format.ts              "há 3 min", "1h 20min", porcentagens
 │  └─ db.ts / password.ts    Conexão com o banco e regras de senha
 └─ proxy.ts                  Sem sessão, manda para o login
 ```
 
-Regra simples: **tela** em `app/`, **peça visual** em `components/`, **regra ou dado** em `lib/`.
-
-## Rodar local
+## Desenvolvimento
 
 ```bash
-cp .env.example .env   # ajuste DATABASE_URL para o seu Postgres local, ex.:
-# DATABASE_URL=postgres://postgres@127.0.0.1:5432/pawpatrol
 npm install
+```
+
+```bash
+cp .env.example .env
+```
+
+Acrescente ao `.env` a conexão com um Postgres local, por exemplo
+`DATABASE_URL=postgres://postgres@127.0.0.1:5432/pawpatrol`, e rode:
+
+```bash
 npm run dev
 ```
 
-As tabelas e o admin inicial são criados sozinhos no primeiro boot.
-
-## Deploy na VPS
-
-Pré-requisitos: Docker instalado e um domínio apontando para o IP da VPS.
-
-```bash
-cp .env.example .env    # preencha senhas e DOMAIN
-docker compose up -d --build
-```
-
-Backup do banco:
-
-```bash
-docker compose exec db pg_dump -U pawpatrol pawpatrol | gzip > backup-$(date +%F).sql.gz
-```
+| Variável | Para que serve |
+| --- | --- |
+| `DATABASE_URL` | Conexão com o PostgreSQL |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Admin criado no primeiro boot (senha com 10+ caracteres) |
+| `APP_TZ` | Fuso usado para "hoje" (padrão `America/Sao_Paulo`) |
+| `DOMAIN` | Domínio servido pelo Caddy em produção |
+| `SEED_DEMO` | `true` cria contas e dados de exemplo num banco vazio |
+| `COOKIE_SECURE` | `false` só para testar em `http://` local |
