@@ -20,6 +20,7 @@ export default async function Home() {
     <>
       <PageHeader
         title={`${greeting()}, ${user.name.split(" ")[0]}`}
+        kicker="PAINEL AO VIVO"
         subtitle={admin ? "Veja como o time está indo agora." : "Aqui está o seu dia no PawPatrol."}
       />
       {admin ? <AdminHome /> : <MemberHome user={user} />}
@@ -106,6 +107,20 @@ async function AdminHome() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      {recent.length > 0 && (
+        <div className="rise card ticker rounded-2xl py-2.5 font-mono text-xs" aria-hidden>
+          <div>
+            {[...recent, ...recent].map((f, i) => (
+              <span key={i} className="flex items-center gap-2 whitespace-nowrap px-5 text-ink-2">
+                <span className={f.status === "ok" ? "text-ok" : "text-bad"}>{f.status === "ok" ? "[ OK ]" : "[ FALHA ]"}</span>
+                <span className="font-semibold text-ink">{f.name.split(" ")[0]}</span>
+                <span>{f.url ? f.title || host(f.url) : "link excluído"}</span>
+                <span className="text-ink-3">· {ago(f.created_at)}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4 [&>*]:min-w-0">
         <Kpi label="Verificados hoje" value={<CountUp value={today} />} sub="pelo time inteiro" icon={<ListChecks className="size-5" />} i={1} />
         <Kpi
@@ -157,7 +172,7 @@ async function AdminHome() {
           ) : (
             <ol className="flex-1 space-y-4">
               {rank.map((p, i) => (
-                <li key={p.id} className="flex items-center gap-3">
+                <li key={p.id} className="row-in flex items-center gap-3" style={{ "--i": i + 8 } as React.CSSProperties}>
                   <span className={`w-4 text-center text-[13px] font-semibold tabular-nums ${i === 0 && p.checks_today > 0 ? "text-amber" : "text-ink-3"}`}>{i + 1}</span>
                   <Avatar name={p.name} color={p.color} size={34} online={p.online} />
                   <div className="min-w-0 flex-1">
@@ -170,7 +185,7 @@ async function AdminHome() {
                       </span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-track">
-                      <div className="grow-x h-full rounded-full bg-accent" style={{ width: `${(p.checks_today / top) * 100}%` }} />
+                      <div className="shimmer h-full rounded-full" style={{ width: `${(p.checks_today / top) * 100}%` }} />
                     </div>
                   </div>
                 </li>
@@ -184,8 +199,8 @@ async function AdminHome() {
             <p className="flex flex-1 items-center justify-center py-6 text-center text-sm text-ink-2">Todo mundo com pendências já verificou algum link hoje.</p>
           ) : (
             <ul className="scroll-thin max-h-64 space-y-3 overflow-y-auto">
-              {idle.map((p) => (
-                <li key={p.id} className="flex items-center gap-3 text-[13px]">
+              {idle.map((p, i) => (
+                <li key={p.id} className="row-in flex items-center gap-3 text-[13px]" style={{ "--i": i + 9 } as React.CSSProperties}>
                   <Avatar name={p.name} color={p.color} size={34} online={p.online} />
                   <div className="min-w-0 flex-1">
                     <Link href={`/admin/team/${p.id}`} className="block truncate rounded font-medium hover:underline">
@@ -205,8 +220,8 @@ async function AdminHome() {
             <p className="flex flex-1 items-center justify-center py-6 text-sm text-ink-2">Nenhuma verificação registrada ainda.</p>
           ) : (
             <ul className="space-y-3">
-              {recent.map((f) => (
-                <li key={f.id} className="flex items-center gap-2.5 text-[13px]">
+              {recent.map((f, i) => (
+                <li key={f.id} className="row-in flex items-center gap-2.5 text-[13px]" style={{ "--i": i + 10 } as React.CSSProperties}>
                   {f.status === "ok" ? (
                     <CircleCheck className="size-[18px] shrink-0 text-ok" aria-label="Funcionando" />
                   ) : (

@@ -1,16 +1,24 @@
 import { Check, CircleDashed, TriangleAlert } from "lucide-react";
 import { initials, weekday } from "@/lib/format";
+import { Scramble } from "./fx";
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
 }
 
 /** Título da página, com subtítulo e ações à direita. */
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) {
+export function PageHeader({ title, subtitle, actions, kicker }: { title: string; subtitle?: string; actions?: React.ReactNode; kicker?: string }) {
   return (
     <div className="rise mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">{title}</h1>
+        {kicker && (
+          <p className="mb-2 flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.25em] text-accent-ink">
+            <span className="live-dot" aria-hidden /> {kicker}
+          </p>
+        )}
+        <h1 className="neon text-2xl font-semibold tracking-tight sm:text-[28px]">
+          <Scramble text={title} duration={700} />
+        </h1>
         {subtitle && <p className="mt-1 text-sm text-ink-2">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -65,9 +73,9 @@ export function Widget({
   i?: number;
 }) {
   return (
-    <section className={cx("card lift rise flex flex-col rounded-3xl p-5", className)} style={{ "--i": i } as React.CSSProperties}>
+    <section className={cx("card lift rise group/w flex flex-col rounded-3xl p-5", className)} style={{ "--i": i } as React.CSSProperties}>
       <header className="mb-4 flex items-center gap-2.5">
-        {icon && <span className="grid size-8 place-content-center rounded-xl bg-accent-soft text-accent-ink">{icon}</span>}
+        {icon && <span className="grid size-8 place-content-center rounded-xl bg-accent-soft text-accent-ink ring-1 ring-accent/20 transition-transform duration-300 group-hover/w:scale-110 group-hover/w:rotate-6">{icon}</span>}
         <h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>
         {action && <div className="ml-auto">{action}</div>}
       </header>
@@ -77,11 +85,12 @@ export function Widget({
 }
 
 const TONES = {
-  accent: "bg-accent-soft text-accent-ink",
-  ok: "bg-ok/12 text-ok-ink",
-  bad: "bg-bad/12 text-bad-ink",
-  warn: "bg-warn/15 text-warn-ink",
+  accent: "bg-accent-soft text-accent-ink ring-accent/25",
+  ok: "bg-ok/12 text-ok-ink ring-ok/25",
+  bad: "bg-bad/12 text-bad-ink ring-bad/25",
+  warn: "bg-warn/15 text-warn-ink ring-warn/25",
 } as const;
+const LINES = { accent: "text-accent", ok: "text-ok", bad: "text-bad", warn: "text-warn" } as const;
 
 /** Indicador: número grande com ícone colorido. */
 export function Kpi({
@@ -100,11 +109,12 @@ export function Kpi({
   i?: number;
 }) {
   return (
-    <div className="card lift rise flex flex-col gap-3 rounded-3xl p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5" style={{ "--i": i } as React.CSSProperties}>
-      <span className={cx("grid size-10 shrink-0 place-content-center rounded-2xl sm:size-12", TONES[tone])}>{icon}</span>
+    <div className="card lift rise group/k flex flex-col gap-3 rounded-3xl p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5" style={{ "--i": i } as React.CSSProperties}>
+      <span className={cx("kpi-line", LINES[tone])} aria-hidden />
+      <span className={cx("grid size-10 shrink-0 place-content-center rounded-2xl ring-1 transition-transform duration-300 group-hover/k:scale-110 group-hover/k:-rotate-6 sm:size-12", TONES[tone])}>{icon}</span>
       <div className="min-w-0">
         <p className="truncate text-[13px] font-medium text-ink-2">{label}</p>
-        <p className="text-2xl font-semibold leading-tight tracking-tight tabular-nums sm:text-[28px]">{value}</p>
+        <p className="neon text-2xl font-semibold leading-tight tracking-tight tabular-nums sm:text-[28px]">{value}</p>
         {sub && <p className="truncate text-xs text-ink-3">{sub}</p>}
       </div>
     </div>
@@ -115,7 +125,7 @@ export function Ring({
   value,
   size = 148,
   stroke = 14,
-  color = "var(--accent)",
+  color,
   label,
 }: {
   value: number;
@@ -129,14 +139,25 @@ export function Ring({
   const v = Math.min(100, Math.max(0, value));
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }} role="img" aria-label={`${v}% ${label ?? ""}`}>
-      <svg width={size} height={size} className="-rotate-90">
+      {/* Órbita tracejada girando por fora do anel. */}
+      <svg width={size} height={size} className="absolute inset-0 scale-[1.14]" aria-hidden>
+        <circle cx={size / 2} cy={size / 2} r={size / 2 - 1} fill="none" stroke="var(--accent)" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="2 8" className="spin-slow" />
+        <circle cx={size / 2} cy={size / 2} r={size / 2 - 1} fill="none" stroke="var(--accent-2)" strokeWidth="1.5" strokeLinecap="round" strokeDasharray={`${size * 0.3} ${size * 3}`} className="spin-rev" style={{ "--spin": "7s" } as React.CSSProperties} />
+      </svg>
+      <svg width={size} height={size} className="-rotate-90 overflow-visible" style={{ filter: "drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 55%, transparent))" }}>
+        <defs>
+          <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="var(--accent)" />
+            <stop offset="1" stopColor="var(--accent-2)" />
+          </linearGradient>
+        </defs>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--track)" strokeWidth={stroke} />
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
-          stroke={color}
+          stroke={color ?? "url(#ring-grad)"}
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={c}
@@ -146,7 +167,7 @@ export function Ring({
         />
       </svg>
       <div className="absolute inset-0 grid place-content-center text-center">
-        <div className="text-[32px] font-semibold leading-none tracking-tight tabular-nums">
+        <div className="neon text-[32px] font-semibold leading-none tracking-tight tabular-nums">
           {v}
           <span className="text-base text-ink-2">%</span>
         </div>
@@ -169,7 +190,7 @@ export function Bars({ data, unit = "verificações" }: { data: { day: string; n
             <span
               className={cx(
                 "grow-y w-full max-w-10 rounded-lg transition-colors",
-                today ? "bg-accent" : "bg-bar group-hover:bg-accent/60",
+                today ? "shimmer-y neon-box" : "bg-bar group-hover:bg-accent/60",
               )}
               style={{ "--i": i, height: `${Math.max(4, (d.n / max) * 100)}%`, maxHeight: "calc(100% - 44px)", minHeight: 6 } as React.CSSProperties}
             />

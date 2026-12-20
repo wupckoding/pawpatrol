@@ -120,10 +120,10 @@ export function LinksBoard({ links }: { links: LinkRow[] }) {
               onClick={() => view(group, f.key)}
               className={cx(
                 "h-11 cursor-pointer rounded-xl px-3.5 text-sm font-medium transition-colors sm:h-10",
-                filter === f.key ? "bg-accent text-white" : "text-ink-2 hover:bg-fill-2",
+                filter === f.key ? "bg-accent text-on-accent" : "text-ink-2 hover:bg-fill-2",
               )}
             >
-              {f.label} <span className={cx("ml-1 tabular-nums", filter === f.key ? "text-white/80" : "text-ink-3")}>{count(f.key)}</span>
+              {f.label} <span className={cx("ml-1 tabular-nums", filter === f.key ? "text-on-accent/80" : "text-ink-3")}>{count(f.key)}</span>
             </button>
           ))}
         </div>

@@ -1,46 +1,67 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Check, PawPrint, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Fingerprint, Lock, PawPrint, ShieldCheck } from "lucide-react";
 import { getUser } from "@/lib/auth";
 import { LoginForm } from "@/components/forms";
+import { CodeRain, Scramble, Terminal, type TermLine } from "@/components/fx";
 
 export const metadata: Metadata = { title: "Entrar" };
 
-/** Cartões decorativos do lado esquerdo: uma amostra do painel. */
-function Preview() {
-  const rows = [
-    { name: "Página de vendas", ok: true },
-    { name: "Formulário de contato", ok: true },
-    { name: "Link da promoção", ok: false },
-  ];
+/** O que o terminal "digita": só fatos verdadeiros sobre o painel. */
+const BOOT: TermLine[] = [
+  { text: "pawpatrol --status", tone: "cmd" },
+  { text: "painel online", tone: "ok" },
+  { text: "banco de dados conectado", tone: "ok" },
+  { text: "senhas protegidas com Argon2id", tone: "ok" },
+  { text: "limite de tentativas de login ativo", tone: "ok" },
+  { text: "aguardando credenciais", tone: "cmd" },
+];
+
+/** Emblema: a pata no centro de anéis girando, com um feixe de radar. */
+function Emblem() {
   return (
-    <div className="relative mx-auto mt-12 w-full max-w-sm" aria-hidden>
-      <div className="float rounded-3xl bg-white p-5 text-[#12131a] shadow-[0_30px_60px_-20px_rgb(0_0_0/0.45)]">
-        <p className="text-xs font-medium text-[#565b6e]">Progresso de hoje</p>
-        <p className="mt-1 text-3xl font-semibold tracking-tight">
-          72<span className="text-lg text-[#565b6e]">%</span>
-        </p>
-        <div className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full bg-[#eceef6]">
-          <span className="grow-x w-[64%] rounded-full bg-[#17a34a]" />
-          <span className="grow-x w-[8%] rounded-full bg-[#ef4444]" />
-        </div>
-        <ul className="mt-4 space-y-2.5">
-          {rows.map((r, i) => (
-            <li key={r.name} className="row-in flex items-center gap-2.5 text-sm" style={{ "--i": i + 4 } as React.CSSProperties}>
-              <span className={`grid size-6 place-content-center rounded-full ${r.ok ? "bg-[#17a34a]/15 text-[#12813b]" : "bg-[#ef4444]/15 text-[#cf2a2a]"}`}>
-                {r.ok ? <Check className="size-3.5" strokeWidth={3} /> : <TriangleAlert className="size-3.5" strokeWidth={2.5} />}
-              </span>
-              <span className="font-medium">{r.name}</span>
-              <span className="ml-auto text-xs text-[#6f7589]">{r.ok ? "Funciona" : "Quebrado"}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="float absolute -bottom-8 -right-6 rounded-2xl bg-white px-4 py-3 text-[#12131a] shadow-[0_20px_40px_-16px_rgb(0_0_0/0.45)] [animation-delay:-2.5s]">
-        <p className="flex items-center gap-2 text-sm font-semibold">
-          <span className="online-dot size-2.5 rounded-full bg-[#17a34a]" /> 4 pessoas online
-        </p>
-      </div>
+    <div className="relative size-24" aria-hidden>
+      <svg viewBox="0 0 100 100" className="absolute inset-0 size-full">
+        <circle
+          cx="50"
+          cy="50"
+          r="47"
+          fill="none"
+          stroke="var(--accent)"
+          strokeOpacity="0.35"
+          strokeWidth="1"
+          strokeDasharray="2 7"
+          className="spin-slow"
+        />
+        <circle
+          cx="50"
+          cy="50"
+          r="40"
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="1.5"
+          strokeDasharray="60 190"
+          strokeLinecap="round"
+          className="spin-rev"
+          style={{ "--spin": "6s" } as React.CSSProperties}
+        />
+        <circle
+          cx="50"
+          cy="50"
+          r="40"
+          fill="none"
+          stroke="var(--accent-2)"
+          strokeWidth="1.5"
+          strokeDasharray="24 226"
+          strokeLinecap="round"
+          className="spin-slow"
+          style={{ "--spin": "9s" } as React.CSSProperties}
+        />
+      </svg>
+      <div className="radar-sweep absolute inset-[14px] rounded-full opacity-70" />
+      <span className="absolute inset-[22px] grid place-content-center rounded-full bg-gradient-to-br from-[#ffb340] to-[#ff5a3c] text-white shadow-[0_0_34px_-4px_rgb(255_120_60/0.9)]">
+        <PawPrint className="size-6" strokeWidth={2.4} />
+      </span>
     </div>
   );
 }
@@ -50,58 +71,144 @@ export default async function LoginPage() {
   const demo = process.env.SEED_DEMO === "true";
 
   return (
-    <main className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
+    // A tela de login é sempre escura, seja qual for o tema escolhido no painel.
+    <main
+      data-theme="dark"
+      className="relative isolate grid min-h-dvh overflow-hidden bg-bg text-ink lg:grid-cols-[1.1fr_1fr]"
+    >
+      <CodeRain className="absolute inset-0 -z-20 size-full opacity-90" />
+      {/* Escurece o centro para o texto ficar legível por cima da chuva de código. */}
+      <div
+        className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_center,rgb(4_7_12/0.7)_0%,rgb(4_7_12/0.35)_60%,rgb(4_7_12/0)_100%)]"
+        aria-hidden
+      />
+      <div className="scan-fx -z-10" aria-hidden />
+
       {/* Lado da marca (só em telas grandes) */}
-      <section className="relative hidden overflow-hidden bg-gradient-to-br from-[#5b5bf6] via-[#6a4ff0] to-[#3a2bb8] p-12 text-white lg:flex lg:flex-col">
-        <div className="pointer-events-none absolute -right-24 -top-24 size-96 rounded-full bg-white/10 blur-3xl" aria-hidden />
-        <div className="pointer-events-none absolute -bottom-32 -left-20 size-[28rem] rounded-full bg-[#ff8a00]/25 blur-3xl" aria-hidden />
-        <div className="rise relative flex items-center gap-3">
-          <span className="grid size-11 place-content-center rounded-2xl bg-white/15 backdrop-blur">
+      <section className="relative hidden flex-col p-12 lg:flex">
+        <div className="rise flex items-center gap-3">
+          <span className="grid size-11 place-content-center rounded-2xl bg-gradient-to-br from-[#ffb340] to-[#ff5a3c] text-white shadow-[0_0_30px_-6px_rgb(255_120_60/0.9)]">
             <PawPrint className="size-6" strokeWidth={2.4} aria-hidden />
           </span>
-          <span className="text-lg font-semibold tracking-tight">PawPatrol</span>
+          <span className="text-lg font-semibold tracking-tight">
+            PawPatrol
+          </span>
+          <span className="ml-2 inline-flex items-center gap-2 rounded-full border border-line-2 bg-surface/70 px-3 py-1 font-mono text-[11px] font-semibold tracking-widest text-ok-ink backdrop-blur">
+            <span className="live-dot" aria-hidden /> ONLINE
+          </span>
         </div>
-        <div className="relative my-auto">
-          <h2 className="rise max-w-md text-4xl font-semibold leading-[1.1] tracking-tight" style={{ "--i": 1 } as React.CSSProperties}>
-            Todos os links do time, verificados um a um.
-          </h2>
-          <p className="rise mt-4 max-w-md text-base leading-relaxed text-white/80" style={{ "--i": 2 } as React.CSSProperties}>
-            Cada pessoa vê os próprios links, marca o que funciona e o que quebrou, e o time acompanha tudo em tempo real.
+
+        <div className="my-auto max-w-xl">
+          <p
+            className="rise font-mono text-xs font-semibold tracking-[0.3em] text-accent"
+            style={{ "--i": 1 } as React.CSSProperties}
+          >
+            {"// CENTRAL DE VERIFICAÇÃO"}
           </p>
-          <div className="rise" style={{ "--i": 3 } as React.CSSProperties}>
-            <Preview />
+          <h2
+            className="rise neon mt-4 text-4xl font-semibold xl:text-5xl leading-[1.05] tracking-tight"
+            style={{ "--i": 2 } as React.CSSProperties}
+          >
+            <Scramble text="Todos os links do time," delay={250} />
+            <br />
+            <span
+              className="glitch bg-gradient-to-r from-accent to-accent-2 bg-clip-text text-transparent"
+              data-text="verificados um a um."
+            >
+              verificados um a um.
+            </span>
+          </h2>
+          <p
+            className="rise mt-5 max-w-md text-base leading-relaxed text-ink-2"
+            style={{ "--i": 3 } as React.CSSProperties}
+          >
+            Cada pessoa vê os próprios links, marca o que funciona e o que
+            quebrou, e o time acompanha tudo em tempo real.
+          </p>
+
+          <div
+            className="rise card beam mt-10 max-w-md rounded-2xl bg-surface/80 backdrop-blur"
+            style={{ "--i": 4 } as React.CSSProperties}
+            aria-hidden
+          >
+            <div className="flex items-center gap-1.5 border-b border-line px-4 py-2.5">
+              <span className="size-2.5 rounded-full bg-bad" />
+              <span className="size-2.5 rounded-full bg-warn" />
+              <span className="size-2.5 rounded-full bg-ok" />
+              <span className="ml-3 font-mono text-[11px] text-ink-3">
+                pawpatrol@painel: ~
+              </span>
+            </div>
+            <div className="min-h-[196px] px-4 py-3">
+              <Terminal lines={BOOT} />
+            </div>
           </div>
         </div>
+
+        <p
+          className="rise flex items-center gap-2 font-mono text-[11px] tracking-wider text-ink-3"
+          style={{ "--i": 6 } as React.CSSProperties}
+        >
+          <Lock className="size-3.5" aria-hidden /> SESSÃO MONITORADA · ACESSOS
+          FICAM REGISTRADOS
+        </p>
       </section>
 
       {/* Formulário */}
       <section className="grid place-items-center px-5 py-10">
         <div className="w-full max-w-sm">
-          <div className="rise mb-8">
-            <span className="float mb-5 grid size-14 place-content-center rounded-2xl bg-gradient-to-br from-[#ffb340] to-[#ff5a3c] text-white shadow-[0_14px_30px_-10px_rgb(255_90_60/0.7)] lg:hidden">
-              <PawPrint className="size-7" strokeWidth={2.4} aria-hidden />
-            </span>
-            <h1 className="text-[28px] font-semibold tracking-tight">Entrar</h1>
-            <p className="mt-1.5 text-sm text-ink-2">Use a conta que o administrador criou para você.</p>
-          </div>
-          <div className="rise" style={{ "--i": 2 } as React.CSSProperties}>
-            <LoginForm />
-          </div>
+          <div className="relative">
+            <div className="hud" aria-hidden />
+            <div className="rise card-pop beam rounded-3xl bg-surface/85 p-7 backdrop-blur-md sm:p-8">
+              <div className="mb-7 flex flex-col items-center text-center">
+                <Emblem />
+                <p className="mt-5 inline-flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.25em] text-accent">
+                  <Fingerprint className="size-3.5 glow-pulse" aria-hidden />{" "}
+                  ACESSO RESTRITO
+                </p>
+                <h1 className="neon mt-2 text-[28px] font-semibold tracking-tight">
+                  <Scramble text="Entrar" delay={500} duration={600} />
+                </h1>
+                <p className="mt-1.5 text-sm text-ink-2">
+                  Use a conta que o administrador criou para você.
+                </p>
+              </div>
 
-          {demo && (
-            <div className="rise mt-6 rounded-2xl border border-warn/50 bg-warn/12 p-4 text-[13px] text-warn-ink" style={{ "--i": 3 } as React.CSSProperties}>
-              <p className="font-semibold">Modo demonstração</p>
-              <p className="mt-1">
-                Admin: <code className="font-mono font-semibold">admin</code> / <code className="font-mono font-semibold">PawPatrol-Admin-1</code>
-              </p>
-              <p>
-                Funcionário: <code className="font-mono font-semibold">maria</code> / <code className="font-mono font-semibold">PawPatrol-Func-1</code>
-              </p>
+              <div className="rise" style={{ "--i": 3 } as React.CSSProperties}>
+                <LoginForm />
+              </div>
+
+              {demo && (
+                <div
+                  className="rise mt-6 rounded-2xl border border-warn/50 bg-warn/12 p-4 text-[13px] text-warn-ink"
+                  style={{ "--i": 4 } as React.CSSProperties}
+                >
+                  <p className="font-semibold">Modo demonstração</p>
+                  <p className="mt-1">
+                    Admin:{" "}
+                    <code className="font-mono font-semibold">admin</code> /{" "}
+                    <code className="font-mono font-semibold">
+                      PawPatrol-Admin-1
+                    </code>
+                  </p>
+                  <p>
+                    Funcionário:{" "}
+                    <code className="font-mono font-semibold">maria</code> /{" "}
+                    <code className="font-mono font-semibold">
+                      PawPatrol-Func-1
+                    </code>
+                  </p>
+                </div>
+              )}
             </div>
-          )}
+          </div>
 
-          <p className="rise mt-6 flex items-center gap-1.5 text-xs text-ink-2" style={{ "--i": 4 } as React.CSSProperties}>
-            <ShieldCheck className="size-4" aria-hidden /> Acesso restrito ao time PawPatrol.
+          <p
+            className="rise mt-8 flex items-center justify-center gap-1.5 text-xs text-ink-2"
+            style={{ "--i": 5 } as React.CSSProperties}
+          >
+            <ShieldCheck className="size-4 text-ok" aria-hidden /> Acesso
+            restrito ao time PawPatrol.
           </p>
         </div>
       </section>

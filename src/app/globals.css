@@ -31,37 +31,43 @@
   --shadow-pop: 0 2px 4px rgb(18 19 26 / 0.05), 0 24px 48px -16px rgb(18 19 26 / 0.22);
   --glow-1: rgb(91 91 246 / 0.13);
   --glow-2: rgb(255 138 0 / 0.1);
+  --accent-2: #a855f7;
+  --on-accent: #ffffff;
+  --grid-line: rgb(60 70 140 / 0.05);
 }
 
 [data-theme="dark"] {
-  --bg: #0c0d13;
-  --surface: #161821;
-  --sunken: #101219;
-  --ink: #f3f4f8;
-  --ink-2: #a6abbd;
-  --ink-3: #8b90a4;
-  --line: #262a37;
-  --line-2: #3a3f50;
-  --fill: #1d202b;
-  --fill-2: #282c3a;
-  --track: #242836;
-  --bar: #3b4052;
+  --bg: #04070c;
+  --surface: #0a1018;
+  --sunken: #070b12;
+  --ink: #e8f4f6;
+  --ink-2: #9db0b8;
+  --ink-3: #7b8d96;
+  --line: #16222e;
+  --line-2: #27394a;
+  --fill: #0f1822;
+  --fill-2: #172331;
+  --track: #121c28;
+  --bar: #2a3c4e;
 
-  --accent: #7b7bff;
-  --accent-ink: #a9a9ff;
-  --accent-soft: #23234a;
-  --ok: #30d158;
-  --ok-ink: #5be37d;
-  --bad: #ff453a;
-  --bad-ink: #ff7b73;
+  --accent: #19d3ff;
+  --accent-ink: #7be7ff;
+  --accent-soft: #072838;
+  --accent-2: #8b5cf6;
+  --on-accent: #02131a;
+  --ok: #2ee67a;
+  --ok-ink: #6df2a3;
+  --bad: #ff4d5e;
+  --bad-ink: #ff8590;
   --warn: #ffd60a;
   --warn-ink: #ffd60a;
   --amber: #ff9f0a;
 
-  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.7);
-  --shadow-pop: 0 24px 60px -16px rgb(0 0 0 / 0.8);
-  --glow-1: rgb(123 123 255 / 0.16);
-  --glow-2: rgb(255 159 10 / 0.08);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -20px rgb(0 0 0 / 0.9);
+  --shadow-pop: 0 0 0 1px rgb(25 211 255 / 0.12), 0 24px 60px -16px rgb(0 0 0 / 0.9), 0 0 42px -14px rgb(25 211 255 / 0.35);
+  --glow-1: rgb(25 211 255 / 0.13);
+  --glow-2: rgb(139 92 246 / 0.12);
+  --grid-line: rgb(120 200 255 / 0.055);
   color-scheme: dark;
 }
 
@@ -91,6 +97,8 @@
   --color-warn: var(--warn);
   --color-warn-ink: var(--warn-ink);
   --color-amber: var(--amber);
+  --color-accent-2: var(--accent-2);
+  --color-on-accent: var(--on-accent);
 
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -159,7 +167,8 @@ body {
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(18px) scale(0.985);
+    filter: blur(8px);
   }
 }
 .rise {
@@ -328,6 +337,340 @@ body {
   animation: pulse-dot 2s infinite;
 }
 
+/* ───────────── Efeitos: grade, varredura, brilho, HUD ───────────── */
+
+@property --beam {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* Grade que desliza devagar no fundo, com uma linha de varredura descendo. */
+.grid-fx {
+  position: absolute;
+  inset: -64px 0 0 0;
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, #000 30%, transparent 85%);
+  animation: grid-slide 9s linear infinite;
+}
+@keyframes grid-slide {
+  to {
+    transform: translate3d(0, 64px, 0);
+  }
+}
+.scan-fx {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 180px;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent) 6%, transparent) 85%, color-mix(in srgb, var(--accent) 22%, transparent));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  display: none;
+  animation: scan-down 9s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+[data-theme="dark"] .scan-fx {
+  display: block;
+}
+@keyframes scan-down {
+  0% {
+    transform: translate3d(0, -200px, 0);
+  }
+  70%,
+  100% {
+    transform: translate3d(0, 110vh, 0);
+  }
+}
+
+/* Brilho que segue o mouse dentro do cartão (as variáveis --mx/--my vêm do PointerGlow). */
+.lift {
+  position: relative;
+}
+.lift::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
+  opacity: 0;
+  transition: opacity 300ms;
+}
+@media (hover: hover) {
+  .lift:hover::after {
+    opacity: 1;
+  }
+  [data-theme="dark"] .lift:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  }
+}
+
+/* Borda com um feixe de luz girando. */
+.beam {
+  position: relative;
+}
+.beam::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(from var(--beam), transparent 0 62%, var(--accent) 78%, var(--accent-2) 88%, transparent 96%);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: beam-spin 5s linear infinite;
+}
+@keyframes beam-spin {
+  to {
+    --beam: 360deg;
+  }
+}
+
+/* Cantos de mira, estilo HUD. */
+.hud {
+  --hud: color-mix(in srgb, var(--accent) 80%, transparent);
+  position: absolute;
+  inset: -7px;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--hud), var(--hud)), linear-gradient(var(--hud), var(--hud)), linear-gradient(var(--hud), var(--hud)), linear-gradient(var(--hud), var(--hud)),
+    linear-gradient(var(--hud), var(--hud)), linear-gradient(var(--hud), var(--hud)), linear-gradient(var(--hud), var(--hud)), linear-gradient(var(--hud), var(--hud));
+  background-repeat: no-repeat;
+  background-size:
+    16px 2px, 2px 16px, 16px 2px, 2px 16px,
+    16px 2px, 2px 16px, 16px 2px, 2px 16px;
+  background-position:
+    0 0, 0 0, 100% 0, 100% 0,
+    0 100%, 0 100%, 100% 100%, 100% 100%;
+  animation: hud-in 1100ms var(--ease-spring) 300ms both;
+}
+@keyframes hud-in {
+  from {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+/* Texto com falha de sinal (glitch); o texto se repete em data-text. */
+.glitch {
+  position: relative;
+  display: inline-block;
+}
+.glitch::before,
+.glitch::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+.glitch::before {
+  color: var(--accent);
+  animation: glitch-a 5.5s steps(1) infinite;
+}
+.glitch::after {
+  color: var(--bad);
+  animation: glitch-b 5.5s steps(1) infinite;
+}
+@keyframes glitch-a {
+  0%, 91%, 100% { opacity: 0; transform: none; clip-path: none; }
+  92% { opacity: 0.9; transform: translate(-3px, 1px); clip-path: inset(10% 0 62% 0); }
+  94% { opacity: 0.9; transform: translate(3px, -1px); clip-path: inset(58% 0 12% 0); }
+  96% { opacity: 0.9; transform: translate(-2px, 0); clip-path: inset(32% 0 40% 0); }
+  98% { opacity: 0; }
+}
+@keyframes glitch-b {
+  0%, 91%, 100% { opacity: 0; transform: none; clip-path: none; }
+  93% { opacity: 0.8; transform: translate(3px, 0); clip-path: inset(66% 0 8% 0); }
+  95% { opacity: 0.8; transform: translate(-3px, 1px); clip-path: inset(6% 0 70% 0); }
+  97% { opacity: 0.8; transform: translate(2px, -1px); clip-path: inset(44% 0 30% 0); }
+  98% { opacity: 0; }
+}
+
+/* Reflexo que atravessa o botão principal. */
+.btn-primary {
+  position: relative;
+  overflow: hidden;
+}
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.45), transparent);
+  transform: translateX(-140%) skewX(-18deg);
+  animation: shine 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes shine {
+  0%, 60% { transform: translateX(-140%) skewX(-18deg); }
+  100% { transform: translateX(340%) skewX(-18deg); }
+}
+[data-theme="dark"] .btn-primary {
+  background: linear-gradient(100deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--accent-2)));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent), 0 0 28px -6px var(--accent);
+}
+[data-theme="dark"] .btn-primary:hover {
+  background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 85%, #fff), color-mix(in srgb, var(--accent) 60%, var(--accent-2)));
+  box-shadow: 0 0 0 1px var(--accent), 0 0 40px -4px var(--accent);
+}
+
+/* Barra de varredura enquanto algo carrega. */
+.scanbar {
+  position: relative;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--track);
+}
+.scanbar::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: scanbar 900ms ease-in-out infinite;
+}
+@keyframes scanbar {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+/* Cursor de terminal e ponto "ao vivo". */
+.caret {
+  display: inline-block;
+  width: 0.6em;
+  height: 1.05em;
+  vertical-align: text-bottom;
+  background: var(--accent);
+  animation: blink 1s steps(1) infinite;
+}
+@keyframes blink {
+  50% { opacity: 0; }
+}
+.live-dot {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 10px var(--ok);
+}
+.live-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid var(--ok);
+  animation: ping 1.8s ease-out infinite;
+}
+@keyframes ping {
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+/* Faixa que corre na horizontal (o conteúdo vem duplicado). */
+.ticker {
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+.ticker > * {
+  display: flex;
+  width: max-content;
+  animation: ticker var(--ticker-time, 40s) linear infinite;
+}
+.ticker:hover > * {
+  animation-play-state: paused;
+}
+@keyframes ticker {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* Giro contínuo (anéis, radar), brilho que pulsa e faixa cintilante. */
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin-slow {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: spin-slow var(--spin, 14s) linear infinite;
+}
+.spin-rev {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: spin-slow var(--spin, 20s) linear infinite reverse;
+}
+@keyframes glow-pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+.glow-pulse {
+  animation: glow-pulse 2.6s ease-in-out infinite;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.shimmer {
+  background-image: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 40%, #fff), var(--accent-2), var(--accent));
+  background-size: 200% 100%;
+  animation:
+    grow-x 800ms var(--ease-spring) 200ms both,
+    shimmer 3.2s linear infinite;
+  transform-origin: left;
+}
+.shimmer-y {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--accent) 50%, #fff), var(--accent), var(--accent-2));
+}
+[data-theme="dark"] .neon {
+  text-shadow: 0 0 22px color-mix(in srgb, currentColor 45%, transparent);
+}
+[data-theme="dark"] .neon-box {
+  box-shadow: 0 0 20px -4px var(--accent);
+}
+/* Linha que acende embaixo do indicador. */
+.kpi-line {
+  position: absolute;
+  inset-inline: 18px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, currentColor, transparent);
+  animation: grow-x 900ms var(--ease-spring) both;
+  animation-delay: calc(300ms + var(--i, 0) * 55ms);
+  transform-origin: center;
+  opacity: 0.85;
+}
+/* Radar: o feixe gira e os pontos piscam quando ele passa. */
+.radar-sweep {
+  background: conic-gradient(from 0deg, transparent 0 78%, color-mix(in srgb, var(--accent) 55%, transparent));
+  animation: spin-slow 3.6s linear infinite;
+}
+@keyframes blip {
+  0%, 100% { opacity: 0.25; transform: scale(0.7); }
+  12% { opacity: 1; transform: scale(1.5); }
+  40% { opacity: 0.5; transform: scale(1); }
+}
+.blip {
+  animation: blip 3.6s linear infinite;
+  animation-delay: calc(var(--i, 0) * 0.55s);
+}
+
 /* Quem pede menos movimento no sistema não recebe animação nenhuma. */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -421,7 +764,7 @@ select.field {
 .btn-primary {
   background: var(--accent);
   border-color: transparent;
-  color: #fff;
+  color: var(--on-accent);
   box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 .btn-primary:hover {
@@ -476,5 +819,12 @@ select.field {
   }
   .btn {
     height: 44px;
+  }
+}
+
+/* Sem animação, a linha de varredura ficaria parada no meio da tela: some com ela. */
+@media (prefers-reduced-motion: reduce) {
+  .scan-fx {
+    display: none !important;
   }
 }

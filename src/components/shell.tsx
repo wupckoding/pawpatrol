@@ -8,6 +8,7 @@ import { findOwner, logout } from "@/lib/actions";
 import type { LookupHit } from "@/lib/data";
 import { ago } from "@/lib/format";
 import { Avatar, StatusPill, cx } from "./ui";
+import { LiveClock } from "./fx";
 
 type Me = { name: string; username: string; color: string; role: "admin" | "member" };
 
@@ -62,7 +63,10 @@ function Sidebar({ me, theme }: { me: Me; theme: "light" | "dark" }) {
   return (
     <aside className="slide-right fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface p-4 lg:flex">
       <Link href="/" className="mb-6 flex items-center gap-3 rounded-xl px-2 py-1.5">
-        <span className="grid size-10 place-content-center rounded-2xl bg-gradient-to-br from-[#ffb340] to-[#ff5a3c] text-white shadow-[0_8px_18px_-6px_rgb(255_90_60/0.7)]">
+        <span className="relative grid size-10 place-content-center rounded-2xl bg-gradient-to-br from-[#ffb340] to-[#ff5a3c] text-white shadow-[0_8px_18px_-6px_rgb(255_90_60/0.7)]">
+          <svg viewBox="0 0 100 100" className="absolute -inset-1.5" aria-hidden>
+            <circle cx="50" cy="50" r="48" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeDasharray="50 252" className="spin-slow" style={{ "--spin": "5s" } as React.CSSProperties} />
+          </svg>
           <PawPrint className="size-5" strokeWidth={2.4} aria-hidden />
         </span>
         <span>
@@ -79,10 +83,11 @@ function Sidebar({ me, theme }: { me: Me; theme: "light" | "dark" }) {
             aria-current={active ? "page" : undefined}
             className={cx(
               "group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
-              active ? "bg-accent-soft text-accent-ink" : "text-ink-2 hover:bg-fill hover:text-ink",
+              active ? "bg-accent-soft text-accent-ink ring-1 ring-accent/20" : "text-ink-2 hover:translate-x-1 hover:bg-fill hover:text-ink",
+              "transition-transform duration-300",
             )}
           >
-            <span className={cx("absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-accent transition-transform duration-300", active ? "scale-y-100" : "scale-y-0")} />
+            <span className={cx("neon-box absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-accent transition-transform duration-300", active ? "scale-y-100" : "scale-y-0")} />
             <Icon className="size-[18px] transition-transform duration-300 group-hover:scale-110" aria-hidden />
             {label}
           </Link>
@@ -137,6 +142,7 @@ function TopBar({ me, theme, onSearch }: { me: Me; theme: "light" | "dark"; onSe
       )}
 
       <div className={cx("flex items-center gap-1", onSearch ? "sm:ml-auto" : "ml-auto")}>
+        <LiveClock />
         <div className="lg:hidden">
           <ThemeToggle initial={theme} compact />
         </div>
@@ -326,7 +332,7 @@ export function Shell({ me, theme, demo, children }: { me: Me; theme: "light" | 
 
   return (
     <>
-      <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white">
+      <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-on-accent">
         Pular para o conteúdo
       </a>
       <Sidebar me={me} theme={theme} />

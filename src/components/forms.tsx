@@ -120,8 +120,9 @@ export function LoginForm() {
       <PasswordField name="password" label="Senha" autoComplete="current-password" />
       <Feedback state={state} />
       <Submit pending={pending} className="h-12 w-full text-[15px]">
-        Entrar
+        {pending ? "Autenticando…" : "Entrar"}
       </Submit>
+      {pending && <div className="scanbar" aria-hidden />}
     </form>
   );
 }
