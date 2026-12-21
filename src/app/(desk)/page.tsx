@@ -2,9 +2,12 @@ import Link from "next/link";
 import { Activity, ArrowRight, BarChart3, Boxes, Camera, ChevronRight, CircleCheck, Folder, Hourglass, ListChecks, Radio, Target, Timer, TriangleAlert, Trophy, Users } from "lucide-react";
 import { requireUser, type User } from "@/lib/auth";
 import { TZ } from "@/lib/db";
-import { badges, countsOf, feed, groupsOf, minutesToday, peers, rules, series, team } from "@/lib/data";
+import { activity, badges, countsOf, feed, groupsOf, minutesToday, peers, rules, series, stock, team } from "@/lib/data";
 import { ago, host, minutes, pct } from "@/lib/format";
-import { Avatar, Bars, Empty, Kpi, PageHeader, Progress, Ring, Widget } from "@/components/ui";
+import { Avatar, Bars, Empty, Kpi, PageHeader, Panel, Progress, Ring, Widget } from "@/components/ui";
+import { ActivityList } from "@/components/activity-list";
+import { PassForm } from "@/components/forms";
+import { NoticeForm } from "@/components/notices";
 import { CountUp } from "@/components/count-up";
 
 function greeting() {
@@ -32,7 +35,7 @@ const ICON = "size-[18px]";
 /* ───────────── Início do funcionário ───────────── */
 
 async function MemberHome({ user }: { user: User }) {
-  const [c, days, mins, groups, people, { dailyGoal: goal }] = await Promise.all([countsOf(user.id), series(user.id), minutesToday(user.id), groupsOf(user.id), peers(), rules()]);
+  const [c, days, mins, groups, people, { dailyGoal: goal }, events] = await Promise.all([countsOf(user.id), series(user.id), minutesToday(user.id), groupsOf(user.id), peers(), rules(), activity(8, user.id)]);
   const rank = people.filter((p) => p.role === "member").sort((a, b) => b.week - a.week || a.name.localeCompare(b.name));
   const place = rank.findIndex((p) => p.id === user.id);
   const podium = rank.slice(0, 5);
@@ -139,6 +142,9 @@ async function MemberHome({ user }: { user: User }) {
         </Widget>
 
       </div>
+      <Panel title="Atividades" hint="O que aconteceu com os seus links e a sua conta." i={9}>
+        <ActivityList rows={events} me={user.id} isAdmin={false} />
+      </Panel>
     </div>
   );
 }
@@ -146,7 +152,7 @@ async function MemberHome({ user }: { user: User }) {
 /* ───────────── Início do administrador ───────────── */
 
 async function AdminHome() {
-  const [c, days, people, recent, todo] = await Promise.all([countsOf(null), series(null), team(), feed(7), badges("00000000-0000-0000-0000-000000000000", true)]);
+  const [c, days, people, recent, todo, events, batches, me] = await Promise.all([countsOf(null), series(null), team(), feed(7), badges("00000000-0000-0000-0000-000000000000", true), activity(10), stock(), requireUser()]);
   const members = people.filter((p) => p.role === "member" && p.active);
   const online = members.filter((p) => p.online);
   const done = c.ok + c.broken;
@@ -308,6 +314,39 @@ async function AdminHome() {
             </ul>
           )}
         </Widget>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
+        <Panel title="Enviar links" hint="Digite a quantidade: o painel sorteia do estoque e envia de uma vez." i={12}>
+          <div className="p-5">
+            {members.length === 0 ? (
+              <p className="text-sm text-ink-2">Crie primeiro a conta de um funcionário em Equipe.</p>
+            ) : todo.stock === 0 ? (
+              <p className="text-sm text-ink-2">
+                O estoque está vazio.{" "}
+                <Link href="/admin/links" className="font-medium text-accent-ink hover:underline">
+                  Carregar links
+                </Link>
+              </p>
+            ) : (
+              <PassForm
+                people={members.map((p) => ({ id: p.id, name: p.name }))}
+                sources={batches.map((b) => ({ value: b.batch, label: b.batch || "Sem lote", n: b.n }))}
+                sourceLabel="Lote"
+                random
+              />
+            )}
+          </div>
+        </Panel>
+        <div className="space-y-4 sm:space-y-5">
+          <Panel title="Atividades" hint="Links enviados, prints avaliados, contas criadas e quem terminou tudo." i={13}>
+            <ActivityList rows={events} me={me.id} isAdmin />
+          </Panel>
+          <Panel title="Publicar aviso" hint="Um banner no topo do painel de todo mundo." i={14}>
+            <div className="p-5">
+              <NoticeForm />
+            </div>
+          </Panel>
+        </div>
       </div>
     </div>
   );

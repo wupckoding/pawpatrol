@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Contact, LayoutGrid, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
+import { Contact, LayoutGrid, MessageCircle, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
 import { findOwner, logout } from "@/lib/actions";
-import type { LookupHit } from "@/lib/data";
-import { ago } from "@/lib/format";
+import type { ChatFresh, EventRow, LookupHit, Notice } from "@/lib/data";
+import { ago, eventText } from "@/lib/format";
+import { play, unlockSound } from "@/lib/sound";
+import { NotifyBell, Toasts, type Toast } from "./notify";
+import { NoticeBanners } from "./notices";
 import { Avatar, StatusPill, cx } from "./ui";
 
-type Me = { name: string; username: string; color: string; avatar: string | null; role: "admin" | "member" };
+type Me = { id: string; name: string; username: string; color: string; avatar: string | null; role: "admin" | "member" };
 /** Contagens que viram bolinhas no menu, pela rota. */
 type Badges = Record<string, number>;
 
@@ -22,6 +25,7 @@ const NAV = [
   { href: "/admin/team", label: "Equipe", Icon: Users, admin: true },
   { href: "/admin/activity", label: "Ao vivo", Icon: Radio, admin: true },
   { href: "/admin/audit", label: "Auditoria", Icon: ShieldCheck, admin: true },
+  { href: "/chat", label: "Chat", Icon: MessageCircle, admin: null },
   { href: "/settings", label: "Perfil", Icon: UserRound, admin: null },
 ] as const;
 
@@ -126,7 +130,7 @@ function Sidebar({ me, theme, badges }: { me: Me; theme: "light" | "dark"; badge
 
 /* ───────────── Barra superior e barra inferior (celular) ───────────── */
 
-function TopBar({ me, theme, onSearch }: { me: Me; theme: "light" | "dark"; onSearch?: () => void }) {
+function TopBar({ me, theme, onSearch, unread, onSeen }: { me: Me; theme: "light" | "dark"; onSearch?: () => void; unread: number; onSeen: () => void }) {
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   return (
     <header className="glass sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line px-4 sm:px-8 lg:h-16">
@@ -150,6 +154,7 @@ function TopBar({ me, theme, onSearch }: { me: Me; theme: "light" | "dark"; onSe
       )}
 
       <div className={cx("flex items-center gap-1", onSearch ? "sm:ml-auto" : "ml-auto")}>
+        <NotifyBell me={me.id} isAdmin={me.role === "admin"} unread={unread} onSeen={onSeen} />
         <div className="lg:hidden">
           <ThemeToggle initial={theme} compact />
         </div>
@@ -302,8 +307,27 @@ function Spotlight({ onClose }: { onClose: () => void }) {
 
 /* ───────────── Casca: junta tudo e registra a presença ───────────── */
 
-export function Shell({ me, theme, demo, badges = {}, children }: { me: Me; theme: "light" | "dark"; demo: boolean; badges?: Badges; children: React.ReactNode }) {
+export function Shell({
+  me,
+  theme,
+  demo,
+  badges: base = {},
+  notices = [],
+  children,
+}: {
+  me: Me;
+  theme: "light" | "dark";
+  demo: boolean;
+  badges?: Badges;
+  notices?: Notice[];
+  children: React.ReactNode;
+}) {
   const [spot, setSpot] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const [chat, setChat] = useState(base["/chat"] ?? 0);
+  const badges = { ...base, "/chat": chat };
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const router = useRouter();
   const isAdmin = me.role === "admin";
 
   useEffect(() => {
@@ -322,8 +346,13 @@ export function Shell({ me, theme, demo, badges = {}, children }: { me: Me; them
   // (mouse, teclado, toque). Vale com a aba em segundo plano, porque verificar um link é feito em outro navegador.
   useEffect(() => {
     let last = Date.now();
+    let since: number | null = null; // id do aviso mais novo já conhecido
+    let chatSince: number | null = null; // id da mensagem de chat mais nova já conhecida
+    const timers: ReturnType<typeof setTimeout>[] = [];
     const touch = (e: Event) => {
-      if (e.isTrusted) last = Date.now();
+      if (!e.isTrusted) return;
+      last = Date.now();
+      if (e.type === "pointerdown" || e.type === "keydown") unlockSound();
     };
     const events = ["pointerdown", "pointermove", "keydown", "scroll", "focus"] as const;
     events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
@@ -331,17 +360,49 @@ export function Shell({ me, theme, demo, badges = {}, children }: { me: Me; them
       const res = await fetch("/api/heartbeat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ idle: Math.round((Date.now() - last) / 1000) }),
+        body: JSON.stringify({ idle: Math.round((Date.now() - last) / 1000), since, chat: chatSince }),
       }).catch(() => null);
-      if (res?.status === 401) window.location.reload(); // sessão encerrada pelo admin
+      if (res?.status === 401) return window.location.reload(); // sessão encerrada pelo admin
+      if (!res?.ok) return;
+      const box = (await res.json().catch(() => null)) as { unread: number; last: number; fresh: EventRow[]; chat: { unread: number; last: number; fresh: ChatFresh[] } } | null;
+      if (!box) return;
+      const first = since === null;
+      since = Math.max(since ?? 0, box.last);
+      setUnread(box.unread);
+      setChat(box.chat.unread);
+      const talk = first ? [] : box.chat.fresh.filter((m) => m.id > (chatSince ?? 0));
+      chatSince = Math.max(chatSince ?? 0, box.chat.last);
+      if (first || (box.fresh.length === 0 && talk.length === 0)) return;
+      // Chegou aviso ou mensagem: som, cartão na tela, aviso do sistema (se permitido) e dados atualizados.
+      play("notify");
+      const fresh: Toast[] = [
+        ...box.fresh.map((e) => ({ id: e.id, kind: e.kind as string, ...eventText(e, me.id, isAdmin) })),
+        // ids de mensagens não podem colidir com os de avisos
+        ...talk.map((m) => ({
+          id: -m.id,
+          kind: "chat",
+          text: `${m.name}: ${m.kind === "image" ? "📷 Foto" : m.kind === "audio" ? "🎤 Áudio" : (m.body ?? "")}`,
+          href: `/chat?com=${m.from_id}`,
+        })),
+      ];
+      setToasts((t) => [...fresh.filter((f) => !t.some((x) => x.id === f.id)), ...t].slice(0, 3));
+      timers.push(setTimeout(() => setToasts((t) => t.filter((x) => !fresh.some((f) => f.id === x.id))), 9000));
+      if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+        for (const f of fresh) new Notification("PawPatrol", { body: f.text, icon: "/icon.svg", tag: `pp-${f.id}` });
+      }
+      if (box.fresh.length) router.refresh();
     };
     void ping();
-    const t = setInterval(ping, 20_000);
+    const t = setInterval(ping, 15_000);
+    const now = () => void ping(); // a tela de chat pede uma contagem nova assim que lê as mensagens
+    window.addEventListener("pp-ping", now);
     return () => {
       clearInterval(t);
+      window.removeEventListener("pp-ping", now);
+      timers.forEach(clearTimeout);
       events.forEach((e) => window.removeEventListener(e, touch));
     };
-  }, []);
+  }, [me.id, isAdmin, router]);
 
   return (
     <>
@@ -355,12 +416,14 @@ export function Shell({ me, theme, demo, badges = {}, children }: { me: Me; them
             Modo demonstração: contas e dados de exemplo, com senhas públicas. Não use em produção.
           </p>
         )}
-        <TopBar me={me} theme={theme} onSearch={isAdmin ? () => setSpot(true) : undefined} />
+        <TopBar me={me} theme={theme} onSearch={isAdmin ? () => setSpot(true) : undefined} unread={unread} onSeen={() => setUnread(0)} />
         <main id="conteudo" className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-6 sm:px-8 sm:pt-8 lg:pb-12">
+          <NoticeBanners notices={notices} canRemove={isAdmin} />
           {children}
         </main>
       </div>
       <BottomNav role={me.role} badges={badges} />
+      <Toasts items={toasts} onClose={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
       {isAdmin && spot && <Spotlight onClose={() => setSpot(false)} />}
     </>
   );

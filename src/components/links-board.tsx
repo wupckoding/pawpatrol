@@ -7,6 +7,7 @@ import { markLink, openLink } from "@/lib/actions";
 import type { LinkRow, Status } from "@/lib/data";
 import { ago, host } from "@/lib/format";
 import { Empty, Progress, copyText, cx } from "./ui";
+import { play } from "@/lib/sound";
 import { PassOne } from "./forms";
 
 const FILTERS: { key: Status | "all"; label: string }[] = [
@@ -75,6 +76,7 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
         setErr({ id, msg: res.error });
       } else {
         setProofFor(null);
+        if (status !== "pending") play(status === "ok" ? "ok" : "bad");
         if (status === "pending") setOpened((o) => (o.delete(id) ? new Set(o) : o));
         if (status === "broken" && note === undefined) setNoteFor(id);
       }

@@ -55,3 +55,35 @@ export function device(ua: string | null | undefined): string {
   const os = /iPhone|iPad/.test(ua) ? "iPhone/iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
   return os ? `${browser} · ${os}` : browser;
 }
+
+type Ev = { kind: string; n: number | null; detail: string | null; actor_id: string | null; actor_name: string | null; target_id: string | null; target_name: string | null };
+
+/** Texto de uma atividade para quem está lendo (`me`) e para onde o clique leva. */
+export function eventText(e: Ev, me: string, isAdmin: boolean): { text: string; href: string } {
+  const mine = e.target_id === me;
+  const a = e.actor_id === me ? "Você" : (e.actor_name ?? "Alguém");
+  const t = mine ? "você" : (e.target_name ?? "alguém");
+  const n = e.n ?? 0;
+  const links = `${n} link${n === 1 ? "" : "s"}`;
+  const person = (id: string | null) => (isAdmin && id ? `/admin/team/${id}` : "/team");
+  switch (e.kind) {
+    case "pass":
+      return { text: `${a} passou ${links} para ${t}`, href: mine ? "/links" : person(e.target_id) };
+    case "proof_ok":
+      return mine ? { text: "Seu print foi aprovado", href: "/links" } : { text: `${a} aprovou um print de ${t}`, href: "/admin/audit" };
+    case "proof_bad":
+      return mine
+        ? { text: "Seu print foi recusado: verifique o link de novo", href: "/links" }
+        : { text: `${a} recusou um print de ${t}`, href: "/admin/audit" };
+    case "done":
+      return e.actor_id === me ? { text: "Você zerou os seus links 🎉", href: "/links" } : { text: `${a} terminou todos os links`, href: person(e.actor_id) };
+    case "stock":
+      return { text: `${a} carregou ${links} no estoque${e.detail ? ` · ${e.detail}` : ""}`, href: "/admin/links" };
+    case "join":
+      return mine ? { text: `${a} criou a sua conta`, href: "/settings" } : { text: `${a} criou a conta de ${t}`, href: person(e.target_id) };
+    case "notice":
+      return { text: `${e.actor_id === me ? "Você publicou um aviso" : `Aviso de ${a}`}: ${e.detail ?? ""}`, href: "/" };
+    default:
+      return { text: "Atividade", href: "/" };
+  }
+}

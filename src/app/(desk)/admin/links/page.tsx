@@ -96,7 +96,7 @@ export default async function AdminLinks({
           </Panel>
           <Panel
             title="2. Distribuir"
-            hint="Passe uma quantidade, ou todos, para uma pessoa."
+            hint="Digite a quantidade: o painel sorteia os links e envia de uma vez."
             i={2}
           >
             <div className="p-5">
@@ -125,6 +125,7 @@ export default async function AdminLinks({
                   }))}
                   sourceLabel="Lote"
                   askGroup
+                  random
                 />
               )}
             </div>

@@ -10,7 +10,7 @@ import { q, TZ } from "./db";
 import { clientIp, createSession, destroySession, getUser, sha256, COOKIE } from "./auth";
 import { ARGON, tempPassword } from "./password";
 import { parseLinkLines, urlKey, urlKeyNoQuery } from "./url";
-import { deleteAssigned, lookup, rules, touch, type LookupHit } from "./data";
+import { deleteAssigned, logEvent, lookup, rules, touch, type LookupHit } from "./data";
 
 export type FormState = { error?: string; ok?: string; secret?: string } | null;
 
@@ -247,6 +247,10 @@ export async function markLink(id: string, status: "pending" | "ok" | "broken", 
       ]);
     }
   }
+  if (user.role === "member" && p.status !== "pending" && rows[0].prev === "pending") {
+    const [{ left }] = await q<{ left: number }>("select count(*)::int as left from links where owner_id = $1 and status = 'pending'", [user.id]);
+    if (left === 0) await logEvent("done", user.id, null);
+  }
   if (user.role === "member") await touch(user.id); // verificar link é trabalho: conta como presença
   revalidatePath("/", "layout");
 }
@@ -279,12 +283,13 @@ export async function createUser(_: FormState, fd: FormData): Promise<FormState>
   );
   if (me.role !== "admin" && mine >= 100) return { error: "Sua equipe chegou ao limite de 100 contas. Fale com o administrador." };
   const password = tempPassword();
-  const rows = await q(
+  const rows = await q<{ id: string }>(
     `insert into users (name, username, password_hash, role, color, leader_id)
      values ($1,$2,$3,$4,$5,$6) on conflict do nothing returning id`,
     [name, username, await hash(password, ARGON), role, PALETTE[n % PALETTE.length], leader],
   );
   if (!rows.length) return { error: `Já existe alguém com o usuário “${username}”.` };
+  await logEvent("join", me.id, rows[0].id);
   revalidatePath("/", "layout");
   return { ok: `Conta de ${name} criada. Usuário: ${username}`, secret: password };
 }
@@ -389,6 +394,7 @@ export async function importLinks(_: FormState, fd: FormData): Promise<FormState
       "select count(distinct url_key)::int n from links where url_key = any($1::text[]) and owner_id <> $2",
       [keys, owner],
     );
+    if (added.length) await logEvent("pass", me.id, owner, added.length);
     revalidatePath("/", "layout");
     const dup = items.length - added.length;
     return {
@@ -506,6 +512,7 @@ export async function stockImport(_: FormState, fd: FormData): Promise<FormState
       "select count(distinct url_key)::int n from links where url_key = any($1::text[]) and owner_id is not null",
       [keys],
     );
+    if (added.length) await logEvent("stock", me.id, null, added.length, batch);
     revalidatePath("/", "layout");
     const dup = items.length - added.length;
     return {
@@ -557,7 +564,7 @@ async function transfer(
            from links l left join groups g on g.id = l.group_id
           where ${where.join(" and ")}
             and not exists (select 1 from links x where x.owner_id = $1 and x.url_key = l.url_key)
-          order by l.seq limit $2),
+          order by ${isAdmin ? "random()" : "l.seq"} limit $2),
        names as (select distinct on (lower(gname)) gname from picked),
        grp as (
          insert into groups (name, owner_id) select gname, $1::uuid from names
@@ -571,6 +578,7 @@ async function transfer(
     );
     revalidatePath("/", "layout");
     if (!moved.length) return { error: `Nenhum link para passar: a origem está vazia ou ${target.name} já tem esses links.` };
+    await logEvent("pass", me.id, to, moved.length);
     return { ok: `${moved.length} link(s) passados para ${target.name}.` };
   } catch (e) {
     console.error("[pawpatrol] transfer:", e);
@@ -612,6 +620,7 @@ export async function reviewProof(id: string, verdict: "approved" | "rejected") 
     "update proofs set review = $1, reviewed_by = $2, reviewed_at = now() where id = $3 and review = 'pending' returning link_id, user_id",
     [v, me.id, uuid.parse(id)],
   );
+  if (proof) await logEvent(v === "approved" ? "proof_ok" : "proof_bad", me.id, proof.user_id);
   if (proof?.link_id && v === "rejected") {
     await q(
       `update links set status = 'pending', checked_at = null, opened_at = null,
@@ -675,4 +684,74 @@ export async function revokeApiKey(id: string) {
   await admin();
   await q("delete from api_keys where id = $1", [uuid.parse(id)]);
   revalidatePath("/settings");
+}
+
+/* ───────────── banners de aviso (admin) ───────────── */
+
+/** Publica um banner para todo mundo. `hours` = por quanto tempo fica no painel (0 = até ser removido). */
+export async function postNotice(_: FormState, fd: FormData): Promise<FormState> {
+  const me = await admin();
+  const parsed = z
+    .object({
+      body: z.string().trim().min(3).max(280),
+      tone: z.enum(["info", "warn", "bad", "ok"]).default("info"),
+      hours: z.coerce.number().int().min(0).max(720).default(0),
+    })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: "Escreva o aviso (de 3 a 280 letras)." };
+  const { body, tone, hours } = parsed.data;
+  await q("insert into notices (body, tone, created_by, expires_at) values ($1, $2, $3, case when $4 > 0 then now() + make_interval(hours => $4) end)", [
+    body,
+    tone,
+    me.id,
+    hours,
+  ]);
+  await logEvent("notice", me.id, null, null, body);
+  revalidatePath("/", "layout");
+  return { ok: "Aviso publicado para todo mundo." };
+}
+
+export async function removeNotice(id: number) {
+  await admin();
+  await q("delete from notices where id = $1", [z.number().int().positive().parse(id)]);
+  revalidatePath("/", "layout");
+}
+
+/* ───────────── chat ───────────── */
+
+const MEDIA = /^data:(image\/(?:jpeg|png|webp)|audio\/(?:webm|ogg|mp4|mpeg))(?:;codecs=[a-z0-9.,]+)?;base64,([A-Za-z0-9+/=]+)$/;
+
+/** Envia uma mensagem para alguém do painel: texto, ou uma foto/áudio em data URL. */
+export async function sendMessage(to: string, text: string, media?: string): Promise<{ error?: string; id?: number }> {
+  const me = await actor();
+  const p = z.object({ to: uuid, text: z.string().trim().max(2000), media: z.string().max(3_600_000).optional() }).safeParse({ to, text, media });
+  if (!p.success) return { error: "Mensagem grande demais." };
+  if (p.data.to === me.id) return { error: "Escolha outra pessoa." };
+  const [peer] = await q("select 1 from users where id = $1 and active", [p.data.to]);
+  if (!peer) return { error: "Essa pessoa não está mais no painel." };
+  const [{ n }] = await q<{ n: number }>("select count(*)::int n from messages where from_id = $1 and created_at > now() - interval '1 minute'", [me.id]);
+  if (n >= 40) return { error: "Muitas mensagens em pouco tempo. Espere um instante." };
+
+  let kind: "text" | "image" | "audio" = "text";
+  let mime: string | null = null;
+  let data: Buffer | null = null;
+  if (p.data.media) {
+    const m = MEDIA.exec(p.data.media);
+    if (!m) return { error: "Arquivo inválido. Envie uma foto ou grave um áudio." };
+    mime = m[1];
+    kind = mime.startsWith("image/") ? "image" : "audio";
+    data = Buffer.from(m[2], "base64");
+    if (data.length < 200 || data.length > 2_600_000) return { error: "Arquivo vazio ou grande demais." };
+  } else if (!p.data.text) {
+    return { error: "Escreva uma mensagem." };
+  }
+  const [row] = await q<{ id: number }>("insert into messages (from_id, to_id, kind, body, mime, data) values ($1,$2,$3,$4,$5,$6) returning id::int id", [
+    me.id,
+    p.data.to,
+    kind,
+    p.data.text || null,
+    mime,
+    data,
+  ]);
+  return { id: row.id };
 }

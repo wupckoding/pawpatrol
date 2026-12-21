@@ -1,5 +1,6 @@
 "use client";
 
+import { play } from "@/lib/sound";
 import { useRef, useState, useTransition } from "react";
 import { Check, Copy, Eye, EyeOff, ImageOff, KeyRound, LoaderCircle, Pencil, RotateCcw, Send, ShieldCheck, Trash2, Upload, UserPlus, X } from "lucide-react";
 import {
@@ -567,10 +568,33 @@ type Source = { value: string; label: string; n: number };
  * Passa links para alguém, em quantidade ou todos. O admin tira do estoque (origem = lote);
  * o líder tira dos próprios links pendentes (origem = grupo).
  */
-export function PassForm({ people, sources, sourceLabel, askGroup }: { people: { id: string; name: string }[]; sources: Source[]; sourceLabel: string; askGroup?: boolean }) {
-  const [state, onSubmit, pending] = useForm(passLinks, (form) => form.reset());
+export function PassForm({
+  people,
+  sources,
+  sourceLabel,
+  askGroup,
+  random,
+  to,
+}: {
+  people: { id: string; name: string }[];
+  sources: Source[];
+  sourceLabel: string;
+  askGroup?: boolean;
+  /** Os links são sorteados (estoque do admin). */
+  random?: boolean;
+  /** Pessoa já escolhida. */
+  to?: string;
+}) {
+  const [qty, setQty] = useState("");
   const [source, setSource] = useState("*");
   const [all, setAll] = useState(false);
+  const [state, onSubmit, pending] = useForm(passLinks, (form) => {
+    form.reset();
+    setQty("");
+    setAll(false);
+    setSource("*");
+    play("send");
+  });
   const total = sources.reduce((n, x) => n + x.n, 0);
   const available = source === "*" ? total : (sources.find((x) => x.value === source)?.n ?? 0);
 
@@ -580,7 +604,7 @@ export function PassForm({ people, sources, sourceLabel, askGroup }: { people: {
         <label htmlFor="pass-to" className="label">
           Para quem
         </label>
-        <select id="pass-to" name="to" className="field" required>
+        <select id="pass-to" name="to" className="field" defaultValue={to} required>
           {people.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -606,13 +630,45 @@ export function PassForm({ people, sources, sourceLabel, askGroup }: { people: {
           Quantidade
         </label>
         <div className="flex items-center gap-3">
-          <input id="pass-qty" name="qty" type="number" min={1} max={Math.max(1, available)} disabled={all} required={!all} className="field !w-28 disabled:opacity-40" placeholder="50" />
+          <input
+            id="pass-qty"
+            name="qty"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={Math.max(1, available)}
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
+            disabled={all}
+            required={!all}
+            className="field !w-28 disabled:opacity-40"
+            placeholder="400"
+          />
           <label className="ml-auto flex cursor-pointer items-center gap-2.5 text-[15px]">
             Todos <span className="tabular-nums text-ink-3">({available})</span>
             <input type="checkbox" name="all" checked={all} onChange={(e) => setAll(e.target.checked)} className="switch" />
           </label>
         </div>
       </div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quantidades prontas">
+        {[50, 100, 200, 400, 1000]
+          .filter((n) => n <= available)
+          .map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={!all && qty === String(n)}
+              onClick={() => {
+                setAll(false);
+                setQty(String(n));
+              }}
+              className={cx("press h-9 cursor-pointer rounded-full px-3.5 text-[14px] font-medium tabular-nums", !all && qty === String(n) ? "bg-accent text-on-accent" : "bg-fill-2 text-ink-2")}
+            >
+              {n}
+            </button>
+          ))}
+      </div>
+      {random && <p className="text-[13px] leading-snug text-ink-3">Os links são sorteados entre os que ainda não foram enviados para ninguém. A pessoa recebe um aviso com som.</p>}
       {askGroup && (
         <div>
           <label htmlFor="pass-group" className="label">
@@ -623,7 +679,7 @@ export function PassForm({ people, sources, sourceLabel, askGroup }: { people: {
       )}
       <Feedback state={state} />
       <Submit pending={pending} className="w-full">
-        <Send className="size-4" aria-hidden /> Passar links
+        <Send className="size-4" aria-hidden /> {all ? `Enviar todos (${available})` : qty ? `Enviar ${qty} links` : "Enviar links"}
       </Submit>
     </form>
   );

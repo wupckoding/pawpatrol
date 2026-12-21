@@ -543,3 +543,141 @@ export async function sessionsOf(userId: string, currentHash: string) {
     [userId, currentHash],
   );
 }
+
+/* ───────────── Atividades e avisos ───────────── */
+
+export type EventKind = "pass" | "proof_ok" | "proof_bad" | "done" | "stock" | "join" | "notice";
+
+export type EventRow = {
+  id: number;
+  kind: EventKind;
+  n: number | null;
+  detail: string | null;
+  /** Segundos desde que aconteceu. */
+  s: number;
+  actor_id: string | null;
+  actor_name: string | null;
+  target_id: string | null;
+  target_name: string | null;
+};
+
+/** Registra uma atividade. Nunca derruba a ação que a gerou. */
+export async function logEvent(kind: EventKind, actor: string, target: string | null, n: number | null = null, detail: string | null = null) {
+  await q("insert into events (kind, actor_id, target_id, n, detail) values ($1,$2,$3,$4,$5)", [kind, actor, target, n, detail]).catch((e) =>
+    console.error("[pawpatrol] logEvent:", e),
+  );
+}
+
+const EVENT = `select e.id::int id, e.kind, e.n, e.detail, extract(epoch from now() - e.created_at)::int s,
+                      e.actor_id, a.name actor_name, e.target_id, t.name target_name
+                 from events e left join users a on a.id = e.actor_id left join users t on t.id = e.target_id`;
+
+/** Linha do tempo. userId null = tudo (admin); senão, o que a pessoa fez ou recebeu. */
+export async function activity(limit = 12, userId: string | null = null) {
+  return q<EventRow>(`${EVENT} where $1::uuid is null or e.actor_id = $1 or e.target_id = $1 or e.kind = 'notice' order by e.id desc limit $2`, [userId, limit]);
+}
+
+// Avisos de uma pessoa ($1; $2 = é admin): o que fizeram para ela, e quem zerou os links (para o admin e o líder).
+const INBOX = `e.actor_id is distinct from $1
+   and ((e.target_id = $1 and e.kind in ('pass', 'proof_ok', 'proof_bad'))
+     or (e.kind = 'done' and ($2 or a.leader_id = $1))
+     or e.kind = 'notice')`;
+
+/** Avisos: quantos não vistos, o id mais novo e os `limit` mais recentes com id maior que `after`. */
+export async function inbox(user: { id: string; role: "admin" | "member" }, limit = 20, after = 0) {
+  const who = [user.id, user.role === "admin"];
+  const [[sum], items] = await Promise.all([
+    q<{ unread: number; last: number; seen: number }>(
+      `select count(e.id) filter (where e.id > u.notif_seen)::int unread, coalesce(max(e.id), 0)::int as last, u.notif_seen::int seen
+         from users u left join (events e left join users a on a.id = e.actor_id) on ${INBOX}
+        where u.id = $1::uuid group by u.notif_seen`,
+      who,
+    ),
+    q<EventRow>(`${EVENT} where ${INBOX} and e.id > $3 order by e.id desc limit $4`, [...who, after, limit]),
+  ]);
+  return { unread: sum?.unread ?? 0, last: sum?.last ?? 0, seen: sum?.seen ?? 0, items };
+}
+
+/* ───────────── Banners de aviso ───────────── */
+
+export type Notice = { id: number; body: string; tone: "info" | "warn" | "bad" | "ok"; author: string | null; s: number; left_s: number | null };
+
+/** Avisos que estão valendo agora, do mais novo para o mais antigo. */
+export async function notices() {
+  return q<Notice>(
+    `select n.id::int id, n.body, n.tone, u.name author, extract(epoch from now() - n.created_at)::int s,
+            extract(epoch from n.expires_at - now())::int left_s
+       from notices n left join users u on u.id = n.created_by
+      where n.expires_at is null or n.expires_at > now() order by n.id desc limit 6`,
+  );
+}
+
+/* ───────────── Chat ───────────── */
+
+export type ChatPeer = {
+  id: string;
+  name: string;
+  username: string;
+  color: string;
+  avatar: string | null;
+  role: "admin" | "member";
+  online: boolean;
+  unread: number;
+  last_kind: "text" | "image" | "audio" | null;
+  last_body: string | null;
+  last_mine: boolean | null;
+  last_s: number | null;
+};
+
+/** Todo mundo com quem dá para conversar; primeiro quem tem conversa mais recente. */
+export async function chatPeers(me: string) {
+  return q<ChatPeer>(
+    `select u.id, u.name, u.username, u.color, ${AVATAR("u")} avatar, u.role,
+            coalesce(u.last_seen_at > now() - interval '2 minutes', false) online,
+            (select count(*)::int from messages m where m.from_id = u.id and m.to_id = $1 and m.read_at is null) unread,
+            l.kind last_kind, left(l.body, 80) last_body, l.from_id = $1 last_mine, extract(epoch from now() - l.created_at)::int last_s
+       from users u
+       left join lateral (
+         select kind, body, from_id, created_at from messages m
+          where (m.from_id = u.id and m.to_id = $1) or (m.from_id = $1 and m.to_id = u.id)
+          order by m.id desc limit 1) l on true
+      where u.active and u.id <> $1
+      order by l.created_at desc nulls last, u.name`,
+    [me],
+  );
+}
+
+export type ChatMsg = { id: number; mine: boolean; kind: "text" | "image" | "audio"; body: string | null; at: number; read: boolean };
+
+/** Mensagens entre `me` e `peer` com id maior que `after` (no máximo as 80 mais novas), e marca como lidas as recebidas. */
+export async function chatThread(me: string, peer: string, after = 0) {
+  const rows = await q<ChatMsg>(
+    `select m.id::int id, m.from_id = $1 mine, m.kind, m.body, (extract(epoch from m.created_at) * 1000)::bigint::float8 at, m.read_at is not null as read
+       from messages m
+      where ((m.from_id = $1 and m.to_id = $2) or (m.from_id = $2 and m.to_id = $1)) and m.id > $3
+      order by m.id desc limit 80`,
+    [me, peer, after],
+  );
+  await q("update messages set read_at = now() where to_id = $1 and from_id = $2 and read_at is null", [me, peer]);
+  const [{ seen }] = await q<{ seen: number }>(
+    "select coalesce(max(id), 0)::int seen from messages where from_id = $1 and to_id = $2 and read_at is not null",
+    [me, peer],
+  );
+  return { messages: rows.reverse(), seen };
+}
+
+export type ChatFresh = { id: number; from_id: string; name: string; kind: "text" | "image" | "audio"; body: string | null };
+
+/** Mensagens ainda não lidas de uma pessoa: quantas, o id mais novo e as que chegaram depois de `after`. */
+export async function chatUnread(me: string, after: number) {
+  const [[sum], fresh] = await Promise.all([
+    q<{ unread: number; last: number }>("select count(*)::int unread, coalesce(max(id), 0)::int as last from messages where to_id = $1 and read_at is null", [me]),
+    q<ChatFresh>(
+      `select m.id::int id, m.from_id, u.name, m.kind, left(m.body, 80) body
+         from messages m join users u on u.id = m.from_id
+        where m.to_id = $1 and m.read_at is null and m.id > $2 order by m.id desc limit 3`,
+      [me, after],
+    ),
+  ]);
+  return { unread: sum.unread, last: sum.last, fresh };
+}

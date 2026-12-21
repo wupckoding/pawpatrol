@@ -136,6 +136,46 @@ create table if not exists avatars (
 -- Ao vivo: ping_at = o painel está aberto (mesmo sem mexer); last_seen_at = mexeu no painel.
 alter table users add column if not exists ping_at timestamptz;
 
+-- Atividades: quem passou links para quem, prints avaliados, contas criadas, quem zerou os links.
+-- Também são os avisos: cada pessoa guarda até qual id já viu (users.notif_seen).
+create table if not exists events (
+  id bigserial primary key,
+  kind text not null,
+  actor_id uuid references users(id) on delete cascade,
+  target_id uuid references users(id) on delete cascade,
+  n int,
+  detail text,
+  created_at timestamptz not null default now()
+);
+create index if not exists events_target_idx on events (target_id, id desc);
+alter table users add column if not exists notif_seen bigint not null default 0;
+
+-- Banners de aviso que o admin deixa no painel para todo mundo.
+create table if not exists notices (
+  id bigserial primary key,
+  body text not null,
+  tone text not null default 'info' check (tone in ('info','warn','bad','ok')),
+  created_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz
+);
+
+-- Chat entre duas pessoas do painel: texto, foto ou áudio.
+create table if not exists messages (
+  id bigserial primary key,
+  from_id uuid not null references users(id) on delete cascade,
+  to_id uuid not null references users(id) on delete cascade,
+  kind text not null default 'text' check (kind in ('text','image','audio')),
+  body text,
+  mime text,
+  data bytea,
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index if not exists messages_from_to_idx on messages (from_id, to_id, id desc);
+create index if not exists messages_to_from_idx on messages (to_id, from_id, id desc);
+create index if not exists messages_unread_idx on messages (to_id) where read_at is null;
+
 create table if not exists settings (
   key text primary key,
   value text not null

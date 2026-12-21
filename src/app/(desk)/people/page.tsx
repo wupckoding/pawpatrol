@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Trophy } from "lucide-react";
+import Link from "next/link";
+import { MessageCircle, Trophy } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { peers } from "@/lib/data";
 import { Avatar, PageHeader, cx } from "@/components/ui";
@@ -36,6 +37,11 @@ export default async function PeoplePage() {
               )}
             </div>
             {p.leader_name && <p className="mt-2 w-full truncate text-xs text-ink-3">equipe de {p.leader_name}</p>}
+            {p.id !== me.id && (
+              <Link href={`/chat?com=${p.id}`} className="btn mt-3 !h-9 w-full text-[14px]">
+                <MessageCircle className="size-4" aria-hidden /> Conversar
+              </Link>
+            )}
           </li>
         ))}
       </ul>
