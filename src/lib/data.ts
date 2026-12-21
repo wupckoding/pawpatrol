@@ -546,7 +546,7 @@ export async function sessionsOf(userId: string, currentHash: string) {
 
 /* ───────────── Atividades e avisos ───────────── */
 
-export type EventKind = "pass" | "proof_ok" | "proof_bad" | "done" | "stock" | "join" | "notice" | "pdf" | "work_on" | "work_off";
+export type EventKind = "pass" | "proof_ok" | "proof_bad" | "done" | "stock" | "join" | "notice" | "pdf" | "work_on" | "work_off" | "goal" | "lead" | "record" | "medal" | "elo";
 
 export type EventRow = {
   id: number;
@@ -574,14 +574,14 @@ const EVENT = `select e.id::int id, e.kind, e.n, e.detail, extract(epoch from no
 
 /** Linha do tempo. userId null = tudo (admin); senão, o que a pessoa fez ou recebeu. */
 export async function activity(limit = 12, userId: string | null = null) {
-  return q<EventRow>(`${EVENT} where $1::uuid is null or e.actor_id = $1 or e.target_id = $1 or e.kind in ('notice', 'pdf', 'work_on', 'work_off') order by e.id desc limit $2`, [userId, limit]);
+  return q<EventRow>(`${EVENT} where $1::uuid is null or e.actor_id = $1 or e.target_id = $1 or e.kind in ('notice', 'pdf', 'work_on', 'work_off', 'goal', 'lead', 'record', 'medal', 'elo') order by e.id desc limit $2`, [userId, limit]);
 }
 
 // Avisos de uma pessoa ($1; $2 = é admin): o que fizeram para ela, e quem zerou os links (para o admin e o líder).
-const INBOX = `e.actor_id is distinct from $1
+const INBOX = `(e.actor_id is distinct from $1 or e.kind in ('goal', 'lead', 'record', 'medal', 'elo'))
    and ((e.target_id = $1 and e.kind in ('pass', 'proof_ok', 'proof_bad'))
      or (e.kind = 'done' and ($2 or a.leader_id = $1))
-     or e.kind in ('notice', 'pdf', 'work_on', 'work_off'))`;
+     or e.kind in ('notice', 'pdf', 'work_on', 'work_off', 'goal', 'lead', 'record', 'medal', 'elo'))`;
 
 /** Avisos: quantos não vistos, o id mais novo e os `limit` mais recentes com id maior que `after`. */
 export async function inbox(user: { id: string; role: "admin" | "member" }, limit = 20, after = 0) {

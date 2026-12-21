@@ -751,3 +751,32 @@ input[type="number"].field {
     height: 46px;
   }
 }
+
+/* Confete: comemoração de meta batida, recorde, medalha ou 1º lugar. */
+@keyframes confetti-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--dx, 0), 105vh, 0) rotate(var(--rot, 540deg));
+    opacity: 0;
+  }
+}
+.confetti {
+  position: absolute;
+  top: 0;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: confetti-fall var(--dur, 2.6s) cubic-bezier(0.3, 0.6, 0.6, 1) var(--delay, 0s) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .confetti {
+    display: none;
+  }
+}

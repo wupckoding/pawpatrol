@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { celebrate } from "./board";
 import { q, TZ } from "./db";
 import { clientIp, createSession, destroySession, getUser, sha256, COOKIE } from "./auth";
 import { ARGON, tempPassword } from "./password";
@@ -252,6 +253,7 @@ export async function markLink(id: string, status: "pending" | "ok" | "broken", 
     if (left === 0) await logEvent("done", user.id, null);
   }
   if (user.role === "member") await touch(user.id); // verificar link é trabalho: conta como presença
+  if (user.role === "member" && p.status !== "pending") await celebrate(); // meta batida, recorde, medalha, 1º lugar
   revalidatePath("/", "layout");
 }
 
@@ -621,6 +623,7 @@ export async function reviewProof(id: string, verdict: "approved" | "rejected") 
     [v, me.id, uuid.parse(id)],
   );
   if (proof) await logEvent(v === "approved" ? "proof_ok" : "proof_bad", me.id, proof.user_id);
+  if (proof) await celebrate();
   if (proof?.link_id && v === "rejected") {
     await q(
       `update links set status = 'pending', checked_at = null, opened_at = null,

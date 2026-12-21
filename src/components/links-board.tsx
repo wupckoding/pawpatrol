@@ -77,6 +77,7 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
       } else {
         setProofFor(null);
         if (status !== "pending") play(status === "ok" ? "ok" : "bad");
+        if (status !== "pending") window.dispatchEvent(new Event("pp-ping")); // busca na hora o aviso de meta, recorde ou medalha
         if (status === "pending") setOpened((o) => (o.delete(id) ? new Set(o) : o));
         if (status === "broken" && note === undefined) setNoteFor(id);
       }

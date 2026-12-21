@@ -1,3 +1,4 @@
+import { medal } from "./medals";
 export function ago(d: Date | string | null | undefined): string {
   if (!d) return "nunca";
   const s = Math.max(0, (Date.now() - new Date(d).getTime()) / 1000);
@@ -81,6 +82,24 @@ export function eventText(e: Ev, me: string, isAdmin: boolean): { text: string; 
       return { text: `${a} carregou ${links} no estoque${e.detail ? ` · ${e.detail}` : ""}`, href: "/admin/links" };
     case "join":
       return mine ? { text: `${a} criou a sua conta`, href: "/settings" } : { text: `${a} criou a conta de ${t}`, href: person(e.target_id) };
+    case "goal":
+      return { text: e.actor_id === me ? `Você bateu a meta do dia! 🎯 (${links})` : `🎯 ${a} bateu a meta do dia (${links})`, href: "/ranking" };
+    case "lead":
+      return { text: e.actor_id === me ? "Você assumiu o 1º lugar da semana! 👑" : `👑 ${a} assumiu o 1º lugar da semana`, href: "/ranking" };
+    case "record":
+      return {
+        text:
+          e.detail === "panel"
+            ? `🚀 ${e.actor_id === me ? "Você bateu" : `${a} bateu`} o recorde do painel: ${links} em um dia`
+            : `📈 ${e.actor_id === me ? "Você bateu o seu recorde" : `${a} bateu o próprio recorde`}: ${links} em um dia`,
+        href: "/ranking",
+      };
+    case "elo":
+      return { text: `⬆️ ${e.actor_id === me ? "Você subiu" : `${a} subiu`} para o elo ${e.detail ?? "seguinte"}`, href: "/ranking" };
+    case "medal": {
+      const m = medal(e.detail);
+      return { text: `${m?.icon ?? "🏅"} ${e.actor_id === me ? "Você ganhou" : `${a} ganhou`} a medalha “${m?.name ?? "nova"}”`, href: "/ranking" };
+    }
     case "work_on":
       return { text: `PDF ON: pode trabalhar (${a === "Você" ? "você ligou" : `ligado por ${a}`})`, href: "/" };
     case "work_off":

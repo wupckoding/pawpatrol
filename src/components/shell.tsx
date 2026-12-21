@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Contact, FileText, LayoutGrid, Megaphone, MessageCircle, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, Send, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
+import { Contact, FileText, LayoutGrid, Megaphone, MessageCircle, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, Send, ShieldCheck, Sun, Trophy, UserRound, Users, X } from "lucide-react";
 import { findOwner, logout } from "@/lib/actions";
 import type { ChatFresh, EventRow, LookupHit, Notice, WorkState } from "@/lib/data";
 import { ago, eventText } from "@/lib/format";
@@ -11,6 +11,7 @@ import { play, unlockSound } from "@/lib/sound";
 import { NotifyBell, Toasts, type Toast } from "./notify";
 import { NoticeBanners } from "./notices";
 import { WorkPill } from "./work-light";
+import { Confetti } from "./confetti";
 import { Avatar, StatusPill, cx } from "./ui";
 
 type Me = { id: string; name: string; username: string; color: string; avatar: string | null; role: "admin" | "member" };
@@ -20,6 +21,7 @@ type Badges = Record<string, number>;
 const NAV = [
   { href: "/", label: "Início", Icon: LayoutGrid, admin: null },
   { href: "/links", label: "Meus links", Icon: ListChecks, admin: false },
+  { href: "/ranking", label: "Ranking", Icon: Trophy, admin: null },
   { href: "/team", label: "Minha equipe", Icon: Users, admin: false },
   { href: "/people", label: "Time", Icon: Contact, admin: false },
   { href: "/admin/links", label: "Links", Icon: Link2, admin: true },
@@ -353,6 +355,7 @@ export function Shell({
   // Na própria aba Avisos tudo já está sendo lido: o selo some na hora.
   const badges = { ...base, "/chat": chat, ...(path === "/avisos" ? { "/avisos": 0 } : {}) };
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [party, setParty] = useState(0);
   const router = useRouter();
   const isAdmin = me.role === "admin";
 
@@ -405,6 +408,8 @@ export function Shell({
       if (first || (box.fresh.length === 0 && talk.length === 0)) return;
       // Chegou aviso ou mensagem: som, cartão na tela, aviso do sistema (se permitido) e dados atualizados.
       play("notify");
+      // Conquista de quem está olhando a tela: confete.
+      if (box.fresh.some((e) => e.actor_id === me.id && ["goal", "lead", "record", "medal", "elo"].includes(e.kind))) setParty((n) => n + 1);
       const fresh: Toast[] = [
         ...box.fresh.map((e) => ({ id: e.id, kind: e.kind as string, ...eventText(e, me.id, isAdmin) })),
         // ids de mensagens não podem colidir com os de avisos
@@ -453,6 +458,7 @@ export function Shell({
         </main>
       </div>
       <BottomNav role={me.role} badges={badges} telegram={work.telegram} />
+      {party > 0 && <Confetti key={party} />}
       <Toasts items={toasts} onClose={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
       {isAdmin && spot && <Spotlight onClose={() => setSpot(false)} />}
     </>

@@ -170,6 +170,14 @@ alter table notices add column if not exists audio_mime text;
 alter table notices add column if not exists audio bytea;
 alter table users add column if not exists notices_seen bigint not null default 0;
 
+-- Ranking: conquistas já avisadas. Medalhas têm código simples ("l100"); marcas do dia ou da semana levam a data
+-- ("goal:2026-12-21"), para cada uma ser avisada uma vez só.
+create table if not exists awards (
+  user_id uuid not null references users(id) on delete cascade,
+  code text not null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, code)
+);
 -- Aba PDFs: arquivos que o admin sobe para todo mundo abrir ou baixar.
 create table if not exists pdfs (
   id bigserial primary key,

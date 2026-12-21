@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { Megaphone, Activity, ArrowRight, BarChart3, Boxes, Camera, ChevronRight, CircleCheck, Folder, Hourglass, ListChecks, Radio, Target, Timer, TriangleAlert, Trophy, Users } from "lucide-react";
+import { Flame, Megaphone, Activity, ArrowRight, BarChart3, Boxes, Camera, ChevronRight, CircleCheck, Folder, Hourglass, ListChecks, Radio, Target, Timer, TriangleAlert, Trophy, Users } from "lucide-react";
 import { requireUser, type User } from "@/lib/auth";
 import { TZ } from "@/lib/db";
-import { activity, badges, countsOf, feed, groupsOf, minutesToday, peers, rules, series, stock, team } from "@/lib/data";
+import { activity, badges, countsOf, feed, groupsOf, minutesToday, rules, series, stock, team } from "@/lib/data";
+import { board } from "@/lib/board";
 import { ago, host, minutes, pct } from "@/lib/format";
 import { Avatar, Bars, Empty, Kpi, PageHeader, Panel, Progress, Ring, Widget } from "@/components/ui";
 import { ActivityList } from "@/components/activity-list";
@@ -34,11 +35,12 @@ const ICON = "size-[18px]";
 /* ───────────── Início do funcionário ───────────── */
 
 async function MemberHome({ user }: { user: User }) {
-  const [c, days, mins, groups, people, { dailyGoal: goal }, events] = await Promise.all([countsOf(user.id), series(user.id), minutesToday(user.id), groupsOf(user.id), peers(), rules(), activity(8, user.id)]);
-  const rank = people.filter((p) => p.role === "member").sort((a, b) => b.week - a.week || a.name.localeCompare(b.name));
+  const [c, days, mins, groups, b, { dailyGoal: goal }, events] = await Promise.all([countsOf(user.id), series(user.id), minutesToday(user.id), groupsOf(user.id), board(), rules(), activity(8, user.id)]);
+  const rank = [...b.players].sort((x, y) => y.week.points - x.week.points || y.week.links - x.week.links || x.name.localeCompare(y.name));
+  const me = b.players.find((p) => p.id === user.id);
   const place = rank.findIndex((p) => p.id === user.id);
   const podium = rank.slice(0, 5);
-  const best = Math.max(1, ...podium.map((p) => p.week));
+  const best = Math.max(1, ...podium.map((p) => p.week.points));
   const done = c.ok + c.broken;
   const today = days[days.length - 1]?.n ?? 0;
 
@@ -60,7 +62,19 @@ async function MemberHome({ user }: { user: User }) {
           i={2}
         />
         <Kpi label="Tempo ativo hoje" value={minutes(mins)} sub="com o painel em uso" icon={<Timer className="size-[18px]" />} tone="ok" i={3} />
-        <Kpi label="Quebrados" value={<CountUp value={c.broken} />} sub="marcados por você" icon={<TriangleAlert className="size-[18px]" />} tone="bad" i={4} />
+        <Kpi
+          label="Sequência"
+          value={
+            <>
+              <CountUp value={me?.streak ?? 0} />
+              <span className="text-lg font-semibold text-ink-3"> dia{me?.streak === 1 ? "" : "s"}</span>
+            </>
+          }
+          sub={me?.hitToday ? "hoje já está garantido 🔥" : goal > 0 ? "bata a meta hoje para manter" : "verifique um link hoje para manter"}
+          icon={<Flame className="size-[18px]" />}
+          tone="bad"
+          i={4}
+        />
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5 lg:grid-cols-3">
@@ -107,37 +121,38 @@ async function MemberHome({ user }: { user: User }) {
           icon={<Trophy className={ICON} />}
           tone="warn"
           action={
-            <Link href="/people" className="btn btn-plain h-8 text-[13px]">
-              Time <ChevronRight className="size-3.5" aria-hidden />
+            <Link href="/ranking" className="btn btn-plain h-8 text-[13px]">
+              Ver tudo <ChevronRight className="size-3.5" aria-hidden />
             </Link>
           }
           i={8}
         >
           {podium.length === 0 || best === 0 ? (
-            <p className="flex flex-1 items-center justify-center py-6 text-center text-[14px] text-ink-2">Ninguém verificou links nesta semana ainda. Comece e fique em primeiro.</p>
+            <p className="flex flex-1 items-center justify-center py-6 text-center text-[14px] text-ink-2">Ninguém pontuou nesta semana ainda. Comece e fique em primeiro.</p>
           ) : (
             <ol className="flex-1 space-y-3.5">
               {podium.map((p, i) => (
                 <li key={p.id} className="row-in flex items-center gap-3" style={{ "--i": i + 8 } as React.CSSProperties}>
-                  <span className={`w-4 text-center text-[14px] font-bold tabular-nums ${i === 0 && p.week > 0 ? "text-amber" : "text-ink-3"}`}>{i + 1}</span>
+                  <span className={`w-4 text-center text-[14px] font-bold tabular-nums ${i === 0 && p.week.points > 0 ? "text-amber" : "text-ink-3"}`}>{i + 1}</span>
                   <Avatar name={p.name} color={p.color} src={p.avatar} size={36} online={p.online} />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1.5 flex justify-between gap-2 text-[14px]">
                       <span className="truncate font-medium">
                         {p.name.split(" ")[0]}
                         {p.id === user.id && <span className="font-normal text-ink-3"> (você)</span>}
+                        {p.streak > 0 && <span className="ml-1.5 text-[12px] font-semibold text-warn-ink">🔥{p.streak}</span>}
                       </span>
-                      <strong className="shrink-0 font-semibold tabular-nums">{p.week}</strong>
+                      <strong className="shrink-0 font-semibold tabular-nums">{p.week.points} pts</strong>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-full bg-track">
-                      <div className={`grow-x h-full rounded-full ${p.id === user.id ? "bg-accent" : "bg-bar"}`} style={{ width: `${(p.week / best) * 100}%` }} />
+                      <div className={`grow-x h-full rounded-full ${p.id === user.id ? "bg-accent" : "bg-bar"}`} style={{ width: `${(Math.max(0, p.week.points) / best) * 100}%` }} />
                     </div>
                   </div>
                 </li>
               ))}
             </ol>
           )}
-          {place >= 5 && <p className="mt-4 border-t border-line pt-3 text-center text-[13px] text-ink-2">Você está em {place + 1}º lugar, com {rank[place].week} na semana.</p>}
+          {place >= 5 && <p className="mt-4 border-t border-line pt-3 text-center text-[13px] text-ink-2">Você está em {place + 1}º lugar, com {rank[place].week.points} pontos na semana.</p>}
         </Widget>
 
       </div>
@@ -239,8 +254,8 @@ async function AdminHome() {
           icon={<Trophy className={ICON} />}
           tone="warn"
           action={
-            <Link href="/admin/activity" className="btn btn-plain h-8 text-[13px]">
-              Ver tudo <ChevronRight className="size-3.5" aria-hidden />
+            <Link href="/ranking" className="btn btn-plain h-8 text-[13px]">
+              Ranking <ChevronRight className="size-3.5" aria-hidden />
             </Link>
           }
           i={7}
