@@ -20,11 +20,15 @@
 
 Um painel interno, claro e direto (com tema escuro), para organizar um time que verifica links todos os dias.
 
-- O **admin** cria as contas, envia os links de cada funcionário e acompanha o andamento.
+- O **admin** cria as contas, carrega os links no estoque, distribui para cada pessoa e acompanha o andamento ao vivo.
 - O **funcionário** vê só os próprios links, separados por grupo, e marca cada um como *Funciona* ou *Quebrado*.
+- Um **líder** pode montar a própria equipe e repassar links para quem ele trouxe.
+- Ranking, elos, insígnias e chat mantêm o time motivado e em contato.
 - Qualquer link pode ser rastreado até o funcionário e o grupo de onde veio.
 
 ## Telas
+
+> As imagens abaixo são de uma versão anterior; o painel atual tem mais abas (Ranking, Chat, Avisos, PDFs).
 
 | Funcionário: meus links | Admin: quem está trabalhando |
 | :---: | :---: |
@@ -46,17 +50,54 @@ Um painel interno, claro e direto (com tema escuro), para organizar um time que 
 
 ## Recursos
 
+**Trabalho**
+
 | | |
 | --- | --- |
-| **Contas** | Só o admin cria. Senha provisória, com troca obrigatória no primeiro acesso. |
-| **Links por grupo** | Envio em lote: colar a lista ou carregar `.txt` / `.csv`. Duplicados e linhas inválidas são ignorados. |
+| **Estoque e distribuição** | O admin carrega os links (colar a lista ou `.txt` / `.csv`) e envia por quantidade: o painel sorteia do estoque. Duplicados e linhas inválidas são ignorados. |
 | **Verificação** | *Funciona* / *Quebrado*, motivo com um toque ("Erro 404", "Não carrega"…), observação e desfazer. |
+| **Prova de trabalho** | Tempo mínimo por link, print obrigatório por sorteio ou para links quebrados, links de controle e nota de confiabilidade. O admin aprova ou recusa os prints em Auditoria. |
+| **Equipes** | Cada funcionário pode ter a própria equipe e repassar links pendentes para ela. |
+| **PDF ON / OFF** | Uma luz ao lado do nome, visível para todos, diz se o trabalho está liberado. |
+| **Meta do dia** | Meta de links por dia, com progresso no início de cada pessoa. |
 | **Nova rodada** | Volta os links para "pendente" (de uma pessoa ou do time) sem apagar o histórico. |
-| **Por pessoa** | Página de cada funcionário: dia a dia dos últimos 14 dias, grupos e últimas verificações. |
 | **Exportar** | A lista de links (com os filtros da tela) sai em CSV, pronta para o Excel. |
-| **Atividade** | Links verificados por dia, tempo ativo, quem está online e quem está parado. |
 | **De quem é o link?** | `⌘K` / `Ctrl+K` no painel, ou pela API para integrar com outro sistema. |
-| **Início** | Indicadores, progresso, ranking do dia, online agora, gráfico de 7 dias e relógio. |
+
+**Acompanhamento**
+
+| | |
+| --- | --- |
+| **Ao vivo** | Quem está online, o que cada um fez hoje e quem está parado, atualizado sozinho. |
+| **Por pessoa** | Página de cada funcionário: dia a dia dos últimos 14 dias, grupos e últimas verificações. |
+| **Atividades** | Links enviados, prints avaliados, contas criadas, metas batidas e recordes. |
+| **Aparelhos conectados** | Cada pessoa vê onde está logada e pode sair dos outros aparelhos. |
+
+**Motivação**
+
+| | |
+| --- | --- |
+| **Ranking** | Pontos por link, print aprovado e meta batida; quem não bate a meta em dia de trabalho perde pontos. Visão de hoje, semana, mês e geral. |
+| **Elos** | De Ferro a Challenger, pelos pontos acumulados, com emblemas próprios. |
+| **Insígnias e sequência** | Conquistas por marcos (links, metas, sequência de dias, semanas em 1º) e a sequência 🔥 de dias batendo a meta. |
+| **Destaques da semana** | Melhor da semana, quem mais subiu e maior sequência, com foto, no início de todos. |
+| **Avisos automáticos** | Meta batida, recorde, novo elo e nova insígnia avisam o time, com som e confete. |
+
+**Comunicação**
+
+| | |
+| --- | --- |
+| **Chat** | Conversas diretas e grupos (Geral e por equipe), com áudio, foto, arquivos, figurinhas, responder, reações, "digitando", busca e mensagem fixada. |
+| **Mini perfil** | Clicar no nome ou na foto mostra frase, elo, pontos, posição e insígnias da pessoa. |
+| **Avisos** | O admin publica avisos com texto, foto e áudio; chegam como notificação e podem ficar fixados no painel. |
+| **PDFs** | Área para o admin subir os PDFs do time. |
+| **Perfil** | Foto, cor, frase de destaque e senha. |
+
+**Geral**
+
+| | |
+| --- | --- |
+| **Contas** | Só o admin (ou o líder, para a própria equipe) cria. Senha provisória, com troca obrigatória no primeiro acesso. |
 | **Tema** | Claro ou escuro, e funciona no celular. |
 | **Animações** | Em todo o painel; desligadas para quem usa "reduzir movimento" no sistema. |
 
@@ -142,7 +183,7 @@ docker compose exec db pg_dump -U pawpatrol pawpatrol | gzip > backup-$(date +%F
 
 ## Integração: de qual funcionário veio este link?
 
-Crie uma chave em **Ajustes → Integração com outro painel** e chame:
+Crie uma chave em **Perfil → Integração com outro painel** e chame:
 
 ```bash
 curl -G "https://SEU-DOMINIO/api/v1/lookup" \
@@ -197,29 +238,34 @@ src/
 │  ├─ (desk)/                Tudo que aparece depois do login (a "mesa")
 │  │  ├─ page.tsx            Início: indicadores do funcionário ou do admin
 │  │  ├─ links/              Meus links (funcionário)
-│  │  ├─ settings/           Ajustes: senha e chaves de API
-│  │  └─ admin/              Só admin: links, equipe (e cada pessoa), atividade
-│  ├─ api/heartbeat/         Registra o tempo ativo
-│  ├─ api/v1/lookup/         "De quem é este link?" para outros sistemas
-│  ├─ api/export/links/      Lista de links em CSV (só admin)
-│  ├─ api/health/            Diz ao Docker se o painel e o banco estão de pé
+│  │  ├─ ranking/            Ranking, elos, insígnias e recordes
+│  │  ├─ team/ e people/     Minha equipe (líder) e o time inteiro
+│  │  ├─ chat/               Conversas e grupos
+│  │  ├─ avisos/ e pdfs/     Avisos do admin e PDFs do time
+│  │  ├─ settings/           Perfil: foto, frase, senha, aparelhos e chaves de API
+│  │  └─ admin/              Só admin: links, equipe (e cada pessoa), ao vivo e auditoria
+│  ├─ api/                   Rotas: presença, chat, mídia, perfil, exportação, saúde e lookup
 │  └─ globals.css            Cores (claro e escuro), botões, campos e todas as animações
 ├─ components/               Peças visuais
-│  ├─ shell.tsx              Barra lateral, barra superior, busca ⌘K, tema e presença
+│  ├─ shell.tsx              Barra lateral, barra superior, busca ⌘K, tema, sons e presença
 │  ├─ ui.tsx                 Painel, cartão, indicador, anel, barras, avatar, etiquetas
 │  ├─ links-board.tsx        Lista de links do funcionário
-│  ├─ forms.tsx              Formulários e botões de ação
-│  ├─ clock-widget.tsx       Relógio analógico
-│  └─ count-up.tsx           Números que contam de 0 até o valor
+│  ├─ chat-board.tsx         Chat inteiro
+│  ├─ live-board.tsx         Quem está trabalhando agora
+│  ├─ elo.tsx                Emblemas dos elos
+│  ├─ mini-profile.tsx       Popup de perfil
+│  ├─ week-stars.tsx         Destaques da semana
+│  └─ forms.tsx              Formulários e botões de ação
 ├─ lib/                      Regras e dados (nada visual)
 │  ├─ actions.ts             Tudo que altera dados: login, marcar link, enviar links…
-│  ├─ data.ts                Todas as consultas de leitura
+│  ├─ data.ts                Consultas de leitura
+│  ├─ board.ts / medals.ts   Pontos, sequência, elos, insígnias e avisos de conquista
+│  ├─ chat.ts                Conversas, grupos e não lidas
 │  ├─ auth.ts                Sessão e permissões
-│  ├─ schema.ts              Tabelas do banco
+│  ├─ schema.ts              Tabelas do banco (aplicadas ao ligar)
 │  ├─ bootstrap.ts           Cria tabelas e o admin inicial ao ligar
 │  ├─ demo.ts                Dados de demonstração (só com SEED_DEMO=true)
 │  ├─ url.ts                 Normaliza links e lê a lista colada pelo admin
-│  ├─ format.ts              "há 3 min", "1h 20min", porcentagens
 │  └─ db.ts / password.ts    Conexão com o banco e regras de senha
 └─ proxy.ts                  Sem sessão, manda para o login
 ```
