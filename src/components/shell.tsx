@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Contact, LayoutGrid, MessageCircle, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
+import { Contact, LayoutGrid, Megaphone, MessageCircle, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
 import { findOwner, logout } from "@/lib/actions";
 import type { ChatFresh, EventRow, LookupHit, Notice } from "@/lib/data";
 import { ago, eventText } from "@/lib/format";
@@ -25,6 +25,7 @@ const NAV = [
   { href: "/admin/team", label: "Equipe", Icon: Users, admin: true },
   { href: "/admin/activity", label: "Ao vivo", Icon: Radio, admin: true },
   { href: "/admin/audit", label: "Auditoria", Icon: ShieldCheck, admin: true },
+  { href: "/avisos", label: "Avisos", Icon: Megaphone, admin: null },
   { href: "/chat", label: "Chat", Icon: MessageCircle, admin: null },
   { href: "/settings", label: "Perfil", Icon: UserRound, admin: null },
 ] as const;
@@ -173,7 +174,8 @@ function TopBar({ me, theme, onSearch, unread, onSeen }: { me: Me; theme: "light
 }
 
 function BottomNav({ role, badges }: { role: Me["role"]; badges: Badges }) {
-  const nav = useNav(role);
+  // No celular o Perfil fica na foto da barra de cima: sobra espaço para as outras abas.
+  const nav = useNav(role).filter((n) => n.href !== "/settings");
   return (
     <nav aria-label="Navegação principal" className="glass slide-up fixed inset-x-0 bottom-0 z-30 flex border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden">
       {nav.map(({ href, label, Icon, active }) => (
@@ -325,7 +327,9 @@ export function Shell({
   const [spot, setSpot] = useState(false);
   const [unread, setUnread] = useState(0);
   const [chat, setChat] = useState(base["/chat"] ?? 0);
-  const badges = { ...base, "/chat": chat };
+  const path = usePathname();
+  // Na própria aba Avisos tudo já está sendo lido: o selo some na hora.
+  const badges = { ...base, "/chat": chat, ...(path === "/avisos" ? { "/avisos": 0 } : {}) };
   const [toasts, setToasts] = useState<Toast[]>([]);
   const router = useRouter();
   const isAdmin = me.role === "admin";

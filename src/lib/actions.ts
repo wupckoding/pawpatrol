@@ -686,40 +686,109 @@ export async function revokeApiKey(id: string) {
   revalidatePath("/settings");
 }
 
-/* ───────────── banners de aviso (admin) ───────────── */
+/* ───────────── avisos (admin) ───────────── */
 
-/** Publica um banner para todo mundo. `hours` = por quanto tempo fica no painel (0 = até ser removido). */
-export async function postNotice(_: FormState, fd: FormData): Promise<FormState> {
+const MEDIA = /^data:(image\/(?:jpeg|png|webp)|audio\/(?:webm|ogg|mp4|mpeg))(?:;codecs=[a-z0-9.,]+)?;base64,([A-Za-z0-9+/=]+)$/;
+
+function parseMedia(url: string, want: "image" | "audio", max: number) {
+  const m = MEDIA.exec(url);
+  if (!m || !m[1].startsWith(want)) return null;
+  const data = Buffer.from(m[2], "base64");
+  return data.length < 200 || data.length > max ? null : { mime: m[1], data };
+}
+
+export type NoticeInput = {
+  /** Sem id = aviso novo. */
+  id?: number;
+  body: string;
+  tone: string;
+  /** -2 = não mexer (edição) · -1 = não fixar · 0 = fixar até remover · >0 = fixar por N horas */
+  pin: number;
+  /** data URL = troca · null = remove · undefined = mantém */
+  image?: string | null;
+  audio?: string | null;
+  /** Na edição: avisar todo mundo de novo. */
+  notify?: boolean;
+};
+
+/** Publica ou edita um aviso para todo mundo: texto, foto e áudio. */
+export async function saveNotice(input: NoticeInput): Promise<FormState> {
   const me = await admin();
   const parsed = z
     .object({
-      body: z.string().trim().min(3).max(280),
-      tone: z.enum(["info", "warn", "bad", "ok"]).default("info"),
-      hours: z.coerce.number().int().min(0).max(720).default(0),
+      id: z.number().int().positive().optional(),
+      body: z.string().trim().max(2000),
+      tone: z.enum(["info", "warn", "bad", "ok"]),
+      pin: z.number().int().min(-2).max(720),
+      image: z.string().max(1_700_000).nullish(),
+      audio: z.string().max(2_100_000).nullish(),
+      notify: z.boolean().optional(),
     })
-    .safeParse(Object.fromEntries(fd));
-  if (!parsed.success) return { error: "Escreva o aviso (de 3 a 280 letras)." };
-  const { body, tone, hours } = parsed.data;
-  await q("insert into notices (body, tone, created_by, expires_at) values ($1, $2, $3, case when $4 > 0 then now() + make_interval(hours => $4) end)", [
-    body,
-    tone,
-    me.id,
-    hours,
-  ]);
-  await logEvent("notice", me.id, null, null, body);
+    .safeParse(input);
+  if (!parsed.success) return { error: "Aviso grande demais. Encurte o texto ou use uma foto/áudio menor." };
+  const p = parsed.data;
+  const image = p.image ? parseMedia(p.image, "image", 1_200_000) : null;
+  const audio = p.audio ? parseMedia(p.audio, "audio", 1_500_000) : null;
+  if (p.image && !image) return { error: "Foto inválida ou grande demais." };
+  if (p.audio && !audio) return { error: "Áudio inválido ou grande demais (até 1,5 MB, uns 2 minutos)." };
+
+  let id = p.id;
+  if (!id) {
+    if (!p.body && !image && !audio) return { error: "Escreva o aviso, ou coloque uma foto ou um áudio." };
+    const pin = p.pin === -2 ? 0 : p.pin;
+    const [row] = await q<{ id: number }>(
+      `insert into notices (body, tone, created_by, pinned, expires_at, image_mime, image, audio_mime, audio)
+       values ($1, $2, $3, $4::int >= 0, case when $4::int > 0 then now() + make_interval(hours => $4::int) end, $5, $6, $7, $8) returning id::int id`,
+      [p.body, p.tone, me.id, pin, image?.mime ?? null, image?.data ?? null, audio?.mime ?? null, audio?.data ?? null],
+    );
+    id = row.id;
+  } else {
+    // $5/$8: 0 = mantém, 1 = troca, 2 = remove
+    const rows = await q(
+      `update notices set body = $2, tone = $3, edited_at = now(),
+              pinned = case when $4::int = -2 then pinned else $4::int >= 0 end,
+              expires_at = case when $4::int = -2 then expires_at when $4::int > 0 then now() + make_interval(hours => $4::int) end,
+              image_mime = case $5::int when 1 then $6::text when 2 then null else image_mime end,
+              image = case $5::int when 1 then $7::bytea when 2 then null else image end,
+              audio_mime = case $8::int when 1 then $9::text when 2 then null else audio_mime end,
+              audio = case $8::int when 1 then $10::bytea when 2 then null else audio end
+        where id = $1 and (length($2::text) > 0 or (case $5::int when 1 then true when 2 then false else image is not null end)
+                                          or (case $8::int when 1 then true when 2 then false else audio is not null end))
+        returning id`,
+      [
+        id,
+        p.body,
+        p.tone,
+        p.pin,
+        image ? 1 : p.image === null ? 2 : 0,
+        image?.mime ?? null,
+        image?.data ?? null,
+        audio ? 1 : p.audio === null ? 2 : 0,
+        audio?.mime ?? null,
+        audio?.data ?? null,
+      ],
+    );
+    if (!rows.length) return { error: "O aviso ficaria vazio (ou já foi excluído). Deixe um texto, uma foto ou um áudio." };
+  }
+  if (!p.id || p.notify) await logEvent("notice", me.id, null, id, p.body ? p.body.slice(0, 140) : image ? "📷 Foto" : "🎤 Áudio");
   revalidatePath("/", "layout");
-  return { ok: "Aviso publicado para todo mundo." };
+  return { ok: p.id ? "Aviso atualizado." : "Aviso enviado para todo mundo." };
 }
 
-export async function removeNotice(id: number) {
+export async function deleteNotice(id: number) {
   await admin();
   await q("delete from notices where id = $1", [z.number().int().positive().parse(id)]);
   revalidatePath("/", "layout");
 }
 
-/* ───────────── chat ───────────── */
+/** Tira o aviso do topo do painel; ele continua na aba Avisos. */
+export async function unpinNotice(id: number) {
+  await admin();
+  await q("update notices set pinned = false where id = $1", [z.number().int().positive().parse(id)]);
+  revalidatePath("/", "layout");
+}
 
-const MEDIA = /^data:(image\/(?:jpeg|png|webp)|audio\/(?:webm|ogg|mp4|mpeg))(?:;codecs=[a-z0-9.,]+)?;base64,([A-Za-z0-9+/=]+)$/;
+/* ───────────── chat ───────────── */
 
 /** Envia uma mensagem para alguém do painel: texto, ou uma foto/áudio em data URL. */
 export async function sendMessage(to: string, text: string, media?: string): Promise<{ error?: string; id?: number }> {

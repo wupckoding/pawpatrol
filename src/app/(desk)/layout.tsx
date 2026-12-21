@@ -8,17 +8,21 @@ import { Shell } from "@/components/shell";
 export default async function DeskLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const theme = (await cookies()).get("pp_theme")?.value === "light" ? "light" : "dark";
-  const [n, banners, [{ chat }]] = await Promise.all([
+  const [n, banners, [{ chat, news }]] = await Promise.all([
     badges(user.id, user.role === "admin"),
     notices(),
-    q<{ chat: number }>("select count(*)::int chat from messages where to_id = $1 and read_at is null", [user.id]),
+    q<{ chat: number; news: number }>(
+      `select (select count(*) from messages where to_id = $1 and read_at is null)::int chat,
+              (select count(*) from notices n, users u where u.id = $1 and n.id > u.notices_seen and n.created_by is distinct from $1)::int news`,
+      [user.id],
+    ),
   ]);
   return (
     <Shell
       me={{ id: user.id, name: user.name, username: user.username, color: user.color, avatar: user.avatar, role: user.role }}
       theme={theme}
       demo={process.env.SEED_DEMO === "true"}
-      badges={{ "/links": n.pending, "/admin/audit": n.proofs, "/admin/links": n.stock, "/admin/activity": n.online, "/chat": chat }}
+      badges={{ "/links": n.pending, "/admin/audit": n.proofs, "/admin/links": n.stock, "/admin/activity": n.online, "/chat": chat, "/avisos": news }}
       notices={banners}
     >
       {children}

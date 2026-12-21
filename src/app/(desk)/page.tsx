@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, ArrowRight, BarChart3, Boxes, Camera, ChevronRight, CircleCheck, Folder, Hourglass, ListChecks, Radio, Target, Timer, TriangleAlert, Trophy, Users } from "lucide-react";
+import { Megaphone, Activity, ArrowRight, BarChart3, Boxes, Camera, ChevronRight, CircleCheck, Folder, Hourglass, ListChecks, Radio, Target, Timer, TriangleAlert, Trophy, Users } from "lucide-react";
 import { requireUser, type User } from "@/lib/auth";
 import { TZ } from "@/lib/db";
 import { activity, badges, countsOf, feed, groupsOf, minutesToday, peers, rules, series, stock, team } from "@/lib/data";
@@ -7,7 +7,6 @@ import { ago, host, minutes, pct } from "@/lib/format";
 import { Avatar, Bars, Empty, Kpi, PageHeader, Panel, Progress, Ring, Widget } from "@/components/ui";
 import { ActivityList } from "@/components/activity-list";
 import { PassForm } from "@/components/forms";
-import { NoticeForm } from "@/components/notices";
 import { CountUp } from "@/components/count-up";
 
 function greeting() {
@@ -341,11 +340,16 @@ async function AdminHome() {
           <Panel title="Atividades" hint="Links enviados, prints avaliados, contas criadas e quem terminou tudo." i={13}>
             <ActivityList rows={events} me={me.id} isAdmin />
           </Panel>
-          <Panel title="Publicar aviso" hint="Um banner no topo do painel de todo mundo." i={14}>
-            <div className="p-5">
-              <NoticeForm />
-            </div>
-          </Panel>
+          <Link href="/avisos" className="card lift rise flex items-center gap-3 rounded-[22px] p-5" style={{ "--i": 14 } as React.CSSProperties}>
+            <span className="grid size-10 shrink-0 place-content-center rounded-[11px] bg-warn text-white">
+              <Megaphone className="size-5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold tracking-tight">Enviar aviso para todos</span>
+              <span className="block text-[13px] text-ink-2">Texto, foto e áudio, com notificação e som.</span>
+            </span>
+            <ChevronRight className="size-5 text-ink-3" aria-hidden />
+          </Link>
         </div>
       </div>
     </div>

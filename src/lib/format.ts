@@ -82,7 +82,7 @@ export function eventText(e: Ev, me: string, isAdmin: boolean): { text: string; 
     case "join":
       return mine ? { text: `${a} criou a sua conta`, href: "/settings" } : { text: `${a} criou a conta de ${t}`, href: person(e.target_id) };
     case "notice":
-      return { text: `${e.actor_id === me ? "Você publicou um aviso" : `Aviso de ${a}`}: ${e.detail ?? ""}`, href: "/" };
+      return { text: `${e.actor_id === me ? "Você publicou um aviso" : `Aviso de ${a}`}: ${e.detail ?? ""}`, href: "/avisos" };
     default:
       return { text: "Atividade", href: "/" };
   }

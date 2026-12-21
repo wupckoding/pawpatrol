@@ -161,6 +161,15 @@ create table if not exists notices (
 );
 
 -- Chat entre duas pessoas do painel: texto, foto ou áudio.
+-- Aba Avisos: cada aviso pode ter foto e áudio, ser editado e ficar (ou não) fixado como banner no topo.
+alter table notices add column if not exists pinned boolean not null default true;
+alter table notices add column if not exists edited_at timestamptz;
+alter table notices add column if not exists image_mime text;
+alter table notices add column if not exists image bytea;
+alter table notices add column if not exists audio_mime text;
+alter table notices add column if not exists audio bytea;
+alter table users add column if not exists notices_seen bigint not null default 0;
+
 create table if not exists messages (
   id bigserial primary key,
   from_id uuid not null references users(id) on delete cascade,

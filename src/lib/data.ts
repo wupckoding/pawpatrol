@@ -598,18 +598,43 @@ export async function inbox(user: { id: string; role: "admin" | "member" }, limi
   return { unread: sum?.unread ?? 0, last: sum?.last ?? 0, seen: sum?.seen ?? 0, items };
 }
 
-/* ───────────── Banners de aviso ───────────── */
+/* ───────────── Avisos ───────────── */
 
-export type Notice = { id: number; body: string; tone: "info" | "warn" | "bad" | "ok"; author: string | null; s: number; left_s: number | null };
+export type Tone = "info" | "warn" | "bad" | "ok";
 
-/** Avisos que estão valendo agora, do mais novo para o mais antigo. */
+export type Notice = {
+  id: number;
+  body: string;
+  tone: Tone;
+  author: string | null;
+  author_color: string | null;
+  author_avatar: string | null;
+  /** Segundos desde a publicação. */
+  s: number;
+  edited: boolean;
+  /** Está fixado como banner no topo agora. */
+  pinned: boolean;
+  has_image: boolean;
+  has_audio: boolean;
+  /** Muda a cada edição: entra no endereço da foto e do áudio para o navegador não mostrar a versão antiga. */
+  v: number;
+};
+
+const NOTICE = `select n.id::int id, n.body, n.tone, u.name author, u.color author_color, ${AVATAR("u")} author_avatar,
+                       extract(epoch from now() - n.created_at)::int s, n.edited_at is not null edited,
+                       (n.pinned and (n.expires_at is null or n.expires_at > now())) pinned,
+                       n.image is not null has_image, n.audio is not null has_audio,
+                       extract(epoch from coalesce(n.edited_at, n.created_at))::int v
+                  from notices n left join users u on u.id = n.created_by`;
+
+/** Avisos fixados no topo do painel agora, do mais novo para o mais antigo. */
 export async function notices() {
-  return q<Notice>(
-    `select n.id::int id, n.body, n.tone, u.name author, extract(epoch from now() - n.created_at)::int s,
-            extract(epoch from n.expires_at - now())::int left_s
-       from notices n left join users u on u.id = n.created_by
-      where n.expires_at is null or n.expires_at > now() order by n.id desc limit 6`,
-  );
+  return q<Notice>(`${NOTICE} where n.pinned and (n.expires_at is null or n.expires_at > now()) order by n.id desc limit 6`);
+}
+
+/** Todos os avisos, para a aba Avisos. */
+export async function noticeFeed(limit = 60) {
+  return q<Notice>(`${NOTICE} order by n.id desc limit $1`, [limit]);
 }
 
 /* ───────────── Chat ───────────── */
