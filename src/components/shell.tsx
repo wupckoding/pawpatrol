@@ -10,7 +10,7 @@ import { ago, eventText } from "@/lib/format";
 import { play, unlockSound } from "@/lib/sound";
 import { NotifyBell, Toasts, type Toast } from "./notify";
 import { NoticeBanners } from "./notices";
-import { WorkLight, WorkPill } from "./work-light";
+import { WorkPill } from "./work-light";
 import { Avatar, StatusPill, cx } from "./ui";
 
 type Me = { id: string; name: string; username: string; color: string; avatar: string | null; role: "admin" | "member" };
@@ -139,7 +139,7 @@ function Sidebar({ me, theme, badges, telegram }: { me: Me; theme: "light" | "da
 
 /* ───────────── Barra superior e barra inferior (celular) ───────────── */
 
-function TopBar({ me, theme, onSearch, unread, onSeen, workOn }: { me: Me; theme: "light" | "dark"; onSearch?: () => void; unread: number; onSeen: () => void; workOn: boolean }) {
+function TopBar({ me, theme, onSearch, unread, onSeen, work }: { me: Me; theme: "light" | "dark"; onSearch?: () => void; unread: number; onSeen: () => void; work: WorkState }) {
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   return (
     <header className="glass sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line px-4 sm:px-8 lg:h-16">
@@ -163,7 +163,7 @@ function TopBar({ me, theme, onSearch, unread, onSeen, workOn }: { me: Me; theme
       )}
 
       <div className={cx("flex items-center gap-1", onSearch ? "sm:ml-auto" : "ml-auto")}>
-        <WorkPill on={workOn} />
+        <WorkPill work={work} canSwitch={me.role === "admin"} />
         <NotifyBell me={me.id} isAdmin={me.role === "admin"} unread={unread} onSeen={onSeen} />
         <div className="lg:hidden">
           <ThemeToggle initial={theme} compact />
@@ -446,9 +446,8 @@ export function Shell({
             Modo demonstração: contas e dados de exemplo, com senhas públicas. Não use em produção.
           </p>
         )}
-        <TopBar me={me} theme={theme} onSearch={isAdmin ? () => setSpot(true) : undefined} unread={unread} onSeen={() => setUnread(0)} workOn={work.on} />
+        <TopBar me={me} theme={theme} onSearch={isAdmin ? () => setSpot(true) : undefined} unread={unread} onSeen={() => setUnread(0)} work={work} />
         <main id="conteudo" className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-6 sm:px-8 sm:pt-8 lg:pb-12">
-          <WorkLight work={work} canSwitch={isAdmin} />
           <NoticeBanners notices={notices} canRemove={isAdmin} />
           {children}
         </main>
