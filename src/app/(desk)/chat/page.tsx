@@ -13,7 +13,7 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   const wanted = typeof sp.com === "string" ? sp.com : null;
   return (
     <>
-      <PageHeader title="Chat" subtitle="Converse com qualquer pessoa do painel. Dá para mandar texto, foto e áudio." />
+      <PageHeader title="Chat" />
       <ChatBoard initialPeers={peers} initialPeer={peers.some((p) => p.id === wanted) ? wanted : null} />
     </>
   );

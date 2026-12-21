@@ -53,7 +53,8 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
   const [recording, setRecording] = useState<number | null>(null);
   const reload = useRef<(() => Promise<void>) | null>(null);
   const recorder = useRef<Recorder | null>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -98,8 +99,35 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
   }, [peer]);
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
+    // Rola só a lista de mensagens (nunca a página) até a última.
+    if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [msgs.length, peer]);
+
+  // O chat ocupa exatamente o que sobra da tela (abaixo do título e dos avisos fixados, acima da barra do celular),
+  // em qualquer tamanho: o campo de escrever fica sempre à vista, sem rolar a página.
+  useEffect(() => {
+    const el = box.current;
+    const main = el?.closest("main");
+    if (!el || !main) return;
+    const fit = () => {
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const bottom = parseFloat(getComputedStyle(main).paddingBottom) || 0;
+      // No computador a página não rola mais nada; no celular sobra só a barra de abas embaixo.
+      const gap = window.innerWidth >= 1024 ? bottom : Math.max(0, bottom - 28);
+      const list = scroller.current;
+      const atEnd = list ? list.scrollHeight - list.clientHeight - list.scrollTop < 120 : false;
+      el.style.height = `${Math.max(320, window.innerHeight - top - gap)}px`;
+      if (list && atEnd) list.scrollTop = list.scrollHeight; // continua mostrando a última mensagem
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(main);
+    window.addEventListener("resize", fit);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, []);
 
   // Ao sair da tela no meio de uma gravação: solta o microfone sem enviar.
   useEffect(
@@ -203,7 +231,7 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
   const lastMine = [...msgs].reverse().find((m) => m.mine);
 
   return (
-    <div className="card rise grid h-[calc(100dvh-15rem)] min-h-[460px] overflow-hidden rounded-[22px] lg:h-[calc(100dvh-13rem)] lg:grid-cols-[320px_minmax(0,1fr)]">
+    <div ref={box} className="card rise grid h-[60dvh] overflow-hidden rounded-[22px] lg:grid-cols-[320px_minmax(0,1fr)]">
       {/* Pessoas */}
       <aside className={cx("min-h-0 flex-col border-line lg:flex lg:border-r", peer ? "hidden" : "flex")}>
         <div className="border-b border-line p-3">
@@ -262,7 +290,7 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
               </div>
             </header>
 
-            <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5" aria-live="polite">
+            <div ref={scroller} className="scroll-thin min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5" aria-live="polite">
               {!loaded ? (
                 <p className="py-10 text-center text-sm text-ink-3">Carregando…</p>
               ) : msgs.length === 0 ? (
@@ -300,7 +328,6 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
                   })}
                 </ul>
               )}
-              <div ref={end} />
             </div>
 
             {err && (
