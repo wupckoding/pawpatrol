@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Ban, CheckCheck, Download, FileText, LoaderCircle, MessageCircle, Mic, Paperclip, Pin, Plus, Reply, Search, SendHorizontal, Smile, SmilePlus, Square, Trash2, Users, X } from "lucide-react";
 import { addSticker, deleteMessage, deleteSticker, pinMessage, reactMessage, sendMessage, sendSticker } from "@/lib/actions";
 import type { ChatMsg, ChatRoom, Found, Pin as Pinned, Reaction } from "@/lib/chat";
@@ -10,6 +10,7 @@ import { ELOS } from "@/lib/medals";
 import { previewable } from "@/lib/preview";
 import { play } from "@/lib/sound";
 import { Elo, EloEmblem } from "./elo";
+import { MiniProfile } from "./mini-profile";
 import { Avatar, cx } from "./ui";
 
 const MAX_AUDIO = 120; // segundos
@@ -190,6 +191,8 @@ export function ChatBoard({ initialPeers, initialRooms, initial, me }: { initial
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found[] | null>(null);
+  const [profile, setProfile] = useState<string | null>(null); // pessoa com o mini perfil aberto
+  const closeProfile = useCallback(() => setProfile(null), []);
   const stickerFile = useRef<HTMLInputElement>(null);
   const reload = useRef<(() => Promise<void>) | null>(null);
   const recorder = useRef<Recorder | null>(null);
@@ -652,11 +655,21 @@ export function ChatBoard({ initialPeers, initialRooms, initial, me }: { initial
                   <Users className="size-5" aria-hidden />
                 </span>
               ) : (
-                person && <Avatar name={person.name} color={person.color} src={person.avatar} size={40} online={person.online} />
+                person && (
+                  <button onClick={() => setProfile(person.id)} aria-label={`Ver o perfil de ${person.name}`} title="Ver o perfil" className="press shrink-0 cursor-pointer rounded-full">
+                    <Avatar name={person.name} color={person.color} src={person.avatar} size={40} online={person.online} />
+                  </button>
+                )
               )}
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 text-[16px] font-semibold leading-tight">
-                  <span className="truncate">{title}</span>
+                  {person ? (
+                    <button onClick={() => setProfile(person.id)} title="Ver o perfil" className="min-w-0 cursor-pointer truncate hover:underline">
+                      {title}
+                    </button>
+                  ) : (
+                    <span className="truncate">{title}</span>
+                  )}
                   {person?.elo !== undefined && <Elo i={person.elo} />}
                   {!!person?.streak && (
                     <span className="shrink-0 text-[12px] font-semibold tabular-nums text-warn-ink" title={`${person.streak} dias seguidos batendo a meta`}>
@@ -738,12 +751,17 @@ export function ChatBoard({ initialPeers, initialRooms, initial, me }: { initial
                       <li key={m.id} className="contents">
                         {newDay && <p className="my-2 self-center rounded-full bg-fill-2 px-3 py-1 text-xs text-ink-3">{day(m.at)}</p>}
                         <div id={`msg-${m.id}`} className={cx("flex max-w-[86%] gap-2 rounded-2xl transition-colors duration-500 sm:max-w-[72%]", m.mine ? "self-end" : "self-start", flash === m.id && "bg-accent-soft")}>
-                          {room && !m.mine && <span className="w-7 shrink-0 pt-5">{head && <Avatar name={m.name} color={m.color} src={m.avatar} size={28} />}</span>}
+                          {room && !m.mine && <span className="w-7 shrink-0 pt-5">{head && (
+                              <button onClick={() => setProfile(m.from_id)} aria-label={`Ver o perfil de ${m.name}`} title="Ver o perfil" className="press cursor-pointer rounded-full">
+                                <Avatar name={m.name} color={m.color} src={m.avatar} size={28} />
+                              </button>
+                            )}
+                          </span>}
                           <div className={cx("group relative flex min-w-0 flex-col", m.mine ? "items-end" : "items-start")}>
                             {head && (
-                              <span className="mb-0.5 px-1 text-[12px] font-semibold" style={{ color: m.color }}>
+                              <button onClick={() => setProfile(m.from_id)} title="Ver o perfil" className="mb-0.5 cursor-pointer px-1 text-[12px] font-semibold hover:underline" style={{ color: m.color }}>
                                 {m.name}
-                              </span>
+                              </button>
                             )}
                             {m.reply && !m.deleted && (
                               <button onClick={() => jump(m.reply!.id)} className="mb-0.5 max-w-full cursor-pointer rounded-xl border-l-[3px] border-accent bg-fill px-2.5 py-1 text-left text-[12.5px] hover:bg-fill-2" title="Ir para a mensagem respondida">
@@ -1025,6 +1043,7 @@ export function ChatBoard({ initialPeers, initialRooms, initial, me }: { initial
           </>
         )}
       </section>
+      {profile && <MiniProfile id={profile} onClose={closeProfile} />}
     </div>
   );
 }
