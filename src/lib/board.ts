@@ -13,6 +13,8 @@ export type Player = {
   online: boolean;
   today: Score;
   week: Score;
+  /** A semana passada inteira (para ver quem subiu no ranking). */
+  lastWeek: Score;
   month: Score;
   total: Score;
   /** Dias seguidos batendo a meta (sem meta definida: com pelo menos 1 link). */
@@ -86,6 +88,9 @@ async function compute(): Promise<{ board: Board; extra: Map<string, Extra>; wee
   }
 
   const week = monday(today);
+  const before = new Date(`${week}T00:00:00Z`);
+  before.setUTCDate(before.getUTCDate() - 7);
+  const lastWeek = before.toISOString().slice(0, 10);
   const month = today.slice(0, 7);
   const need = goal > 0 ? goal : 1;
   const pointsOf = (r: DayRow) =>
@@ -203,6 +208,7 @@ async function compute(): Promise<{ board: Board; extra: Map<string, Extra>; wee
       ...u,
       today: sum((r) => r.day === today),
       week: sum((r) => r.day >= week),
+      lastWeek: sum((r) => r.day >= lastWeek && r.day < week),
       month: sum((r) => r.day.startsWith(month)),
       total,
       streak,

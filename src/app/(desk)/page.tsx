@@ -9,6 +9,8 @@ import { Avatar, Bars, Empty, Kpi, PageHeader, Panel, Progress, Ring, Widget } f
 import { ActivityList } from "@/components/activity-list";
 import { PassForm } from "@/components/forms";
 import { CountUp } from "@/components/count-up";
+import { WeekStars } from "@/components/week-stars";
+import { starsOf } from "@/lib/stars";
 
 function greeting() {
   const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: TZ }).format(new Date())) % 24;
@@ -76,6 +78,8 @@ async function MemberHome({ user }: { user: User }) {
           i={4}
         />
       </div>
+
+      <WeekStars stars={starsOf(b)} me={user.id} i={5} />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5 lg:grid-cols-3">
         <Widget title="Meu progresso" icon={<Target className={ICON} />} tone="ok" i={5}>
@@ -167,6 +171,7 @@ async function MemberHome({ user }: { user: User }) {
 
 async function AdminHome() {
   const [c, days, people, recent, todo, events, batches, me] = await Promise.all([countsOf(null), series(null), team(), feed(7), badges("00000000-0000-0000-0000-000000000000", true), activity(10), stock(), requireUser()]);
+  const b = await board();
   const members = people.filter((p) => p.role === "member" && p.active);
   const online = members.filter((p) => p.online);
   const done = c.ok + c.broken;
@@ -231,6 +236,8 @@ async function AdminHome() {
         <Kpi label="Pendentes" value={<CountUp value={c.pending} />} sub={`de ${c.total} links`} icon={<Hourglass className="size-[18px]" />} tone="warn" i={3} />
         <Kpi label="Quebrados" value={<CountUp value={c.broken} />} sub="precisam de atenção" icon={<TriangleAlert className="size-[18px]" />} tone="bad" i={4} />
       </div>
+
+      <WeekStars stars={starsOf(b)} i={5} />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5 lg:grid-cols-3">
         <Widget title="Verificações nos últimos 7 dias" icon={<BarChart3 className={ICON} />} className="min-h-72 lg:col-span-2" i={5}>
