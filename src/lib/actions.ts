@@ -688,7 +688,7 @@ export async function revokeApiKey(id: string) {
 
 /* ───────────── avisos (admin) ───────────── */
 
-const MEDIA = /^data:(image\/(?:jpeg|png|webp)|audio\/(?:webm|ogg|mp4|mpeg))(?:;codecs=[a-z0-9.,]+)?;base64,([A-Za-z0-9+/=]+)$/;
+const MEDIA = /^data:(image\/(?:jpeg|png|webp)|audio\/(?:webm|ogg|mp4|mpeg|wav|aac))(?:;codecs=[a-z0-9.,]+)?;base64,([A-Za-z0-9+/=]+)$/;
 
 function parseMedia(url: string, want: "image" | "audio", max: number) {
   const m = MEDIA.exec(url);
@@ -856,4 +856,46 @@ export async function setWork(on: boolean) {
   );
   if ((prev?.value ?? "0") !== value) await logEvent(on ? "work_on" : "work_off", me.id, null);
   revalidatePath("/", "layout");
+}
+
+/* ───────────── chat: apagar mensagem e figurinhas ───────────── */
+
+/** Apaga uma mensagem que a própria pessoa enviou: o conteúdo some dos dois lados. */
+export async function deleteMessage(id: number): Promise<{ error?: string }> {
+  const me = await actor();
+  const rows = await q(
+    `update messages set body = null, mime = null, data = null, deleted_at = now(), read_at = coalesce(read_at, now())
+      where id = $1 and from_id = $2 and deleted_at is null returning id`,
+    [z.number().int().positive().parse(id), me.id],
+  );
+  return rows.length ? {} : { error: "Só dá para apagar as suas mensagens." };
+}
+
+/** Cria uma figurinha (imagem pequena) que todo mundo do painel pode usar. */
+export async function addSticker(image: string): Promise<{ error?: string; id?: number }> {
+  const me = await actor();
+  const m = typeof image === "string" && image.length < 500_000 ? parseMedia(image, "image", 300_000) : null;
+  if (!m) return { error: "Não consegui usar essa imagem como figurinha." };
+  const [{ n }] = await q<{ n: number }>("select count(*)::int n from stickers");
+  if (n >= 300) return { error: "O painel já tem 300 figurinhas. Exclua alguma antes." };
+  const [row] = await q<{ id: number }>("insert into stickers (mime, data, created_by) values ($1,$2,$3) returning id::int id", [m.mime, m.data, me.id]);
+  return { id: row.id };
+}
+
+export async function deleteSticker(id: number): Promise<{ error?: string }> {
+  const me = await actor();
+  const rows = await q("delete from stickers where id = $1 and (created_by = $2 or $3::boolean) returning id", [z.number().int().positive().parse(id), me.id, me.role === "admin"]);
+  return rows.length ? {} : { error: "Só quem criou ou o administrador pode excluir." };
+}
+
+export async function sendSticker(to: string, id: number): Promise<{ error?: string }> {
+  const me = await actor();
+  const p = z.object({ to: uuid, id: z.number().int().positive() }).safeParse({ to, id });
+  if (!p.success || p.data.to === me.id) return { error: "Escolha outra pessoa." };
+  const [peer] = await q("select 1 from users where id = $1 and active", [p.data.to]);
+  if (!peer) return { error: "Essa pessoa não está mais no painel." };
+  const [{ n }] = await q<{ n: number }>("select count(*)::int n from messages where from_id = $1 and created_at > now() - interval '1 minute'", [me.id]);
+  if (n >= 40) return { error: "Muitas mensagens em pouco tempo. Espere um instante." };
+  const rows = await q("insert into messages (from_id, to_id, kind, mime, data) select $1, $2, 'sticker', mime, data from stickers where id = $3 returning id", [me.id, p.data.to, p.data.id]);
+  return rows.length ? {} : { error: "Essa figurinha não existe mais." };
 }

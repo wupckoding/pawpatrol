@@ -648,7 +648,7 @@ export type ChatPeer = {
   role: "admin" | "member";
   online: boolean;
   unread: number;
-  last_kind: "text" | "image" | "audio" | null;
+  last_kind: "text" | "image" | "audio" | "sticker" | null;
   last_body: string | null;
   last_mine: boolean | null;
   last_s: number | null;
@@ -660,10 +660,11 @@ export async function chatPeers(me: string) {
     `select u.id, u.name, u.username, u.color, ${AVATAR("u")} avatar, u.role,
             coalesce(u.last_seen_at > now() - interval '2 minutes', false) online,
             (select count(*)::int from messages m where m.from_id = u.id and m.to_id = $1 and m.read_at is null) unread,
-            l.kind last_kind, left(l.body, 80) last_body, l.from_id = $1 last_mine, extract(epoch from now() - l.created_at)::int last_s
+            case when l.deleted_at is not null then 'text' else l.kind end last_kind,
+            case when l.deleted_at is not null then 'Mensagem apagada' else left(l.body, 80) end last_body, l.from_id = $1 last_mine, extract(epoch from now() - l.created_at)::int last_s
        from users u
        left join lateral (
-         select kind, body, from_id, created_at from messages m
+         select kind, body, from_id, created_at, deleted_at from messages m
           where (m.from_id = u.id and m.to_id = $1) or (m.from_id = $1 and m.to_id = u.id)
           order by m.id desc limit 1) l on true
       where u.active and u.id <> $1
@@ -672,12 +673,12 @@ export async function chatPeers(me: string) {
   );
 }
 
-export type ChatMsg = { id: number; mine: boolean; kind: "text" | "image" | "audio"; body: string | null; at: number; read: boolean };
+export type ChatMsg = { id: number; mine: boolean; kind: "text" | "image" | "audio" | "sticker"; body: string | null; at: number; read: boolean; deleted: boolean };
 
 /** Mensagens entre `me` e `peer` com id maior que `after` (no máximo as 80 mais novas), e marca como lidas as recebidas. */
 export async function chatThread(me: string, peer: string, after = 0) {
   const rows = await q<ChatMsg>(
-    `select m.id::int id, m.from_id = $1 mine, m.kind, m.body, (extract(epoch from m.created_at) * 1000)::bigint::float8 at, m.read_at is not null as read
+    `select m.id::int id, m.from_id = $1 mine, m.kind, m.body, (extract(epoch from m.created_at) * 1000)::bigint::float8 at, m.read_at is not null as read, m.deleted_at is not null as deleted
        from messages m
       where ((m.from_id = $1 and m.to_id = $2) or (m.from_id = $2 and m.to_id = $1)) and m.id > $3
       order by m.id desc limit 80`,
@@ -688,10 +689,18 @@ export async function chatThread(me: string, peer: string, after = 0) {
     "select coalesce(max(id), 0)::int seen from messages where from_id = $1 and to_id = $2 and read_at is not null",
     [me, peer],
   );
-  return { messages: rows.reverse(), seen };
+  // Apagadas há pouco entre as que a tela já tem: ela troca pelo aviso "Mensagem apagada".
+  const gone = after
+    ? await q<{ id: number }>(
+        `select m.id::int id from messages m
+          where ((m.from_id = $1 and m.to_id = $2) or (m.from_id = $2 and m.to_id = $1)) and m.id <= $3 and m.deleted_at > now() - interval '2 minutes'`,
+        [me, peer, after],
+      )
+    : [];
+  return { messages: rows.reverse(), seen, gone: gone.map((g) => g.id) };
 }
 
-export type ChatFresh = { id: number; from_id: string; name: string; kind: "text" | "image" | "audio"; body: string | null };
+export type ChatFresh = { id: number; from_id: string; name: string; kind: "text" | "image" | "audio" | "sticker"; body: string | null };
 
 /** Mensagens ainda não lidas de uma pessoa: quantas, o id mais novo e as que chegaram depois de `after`. */
 export async function chatUnread(me: string, after: number) {
@@ -728,4 +737,13 @@ export async function workState(): Promise<WorkState> {
   const m = new Map(rows.map((r) => [r.key, r.value]));
   const at = Date.parse(m.get("work_at") ?? "");
   return { on: m.get("work_on") === "1", by: m.get("work_by") ?? null, s: Number.isFinite(at) ? Math.max(0, Math.round((Date.now() - at) / 1000)) : null };
+}
+
+/* ───────────── figurinhas do chat ───────────── */
+
+/** can = quem está vendo pode excluir (quem criou ou admin). */
+export type Sticker = { id: number; can: boolean };
+
+export async function stickerList(me: string, isAdmin: boolean) {
+  return q<Sticker>("select id::int id, (created_by = $1 or $2::boolean) as can from stickers order by id desc limit 300", [me, isAdmin]);
 }

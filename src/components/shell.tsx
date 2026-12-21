@@ -399,7 +399,7 @@ export function Shell({
         ...talk.map((m) => ({
           id: -m.id,
           kind: "chat",
-          text: `${m.name}: ${m.kind === "image" ? "📷 Foto" : m.kind === "audio" ? "🎤 Áudio" : (m.body ?? "")}`,
+          text: `${m.name}: ${m.kind === "image" ? "📷 Foto" : m.kind === "audio" ? "🎤 Áudio" : m.kind === "sticker" ? "Figurinha" : (m.body ?? "")}`,
           href: `/chat?com=${m.from_id}`,
         })),
       ];

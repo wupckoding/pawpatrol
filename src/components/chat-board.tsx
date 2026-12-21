@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, CheckCheck, ImagePlus, LoaderCircle, MessageCircle, Mic, Search, SendHorizontal, Square, Trash2 } from "lucide-react";
-import { sendMessage } from "@/lib/actions";
-import type { ChatMsg, ChatPeer } from "@/lib/data";
+import { ArrowLeft, Ban, CheckCheck, LoaderCircle, MessageCircle, Mic, Paperclip, Plus, Search, SendHorizontal, Smile, Square, Trash2, X } from "lucide-react";
+import { addSticker, deleteMessage, deleteSticker, sendMessage, sendSticker } from "@/lib/actions";
+import type { ChatMsg, ChatPeer, Sticker } from "@/lib/data";
 import { since } from "@/lib/format";
 import { play } from "@/lib/sound";
 import { Avatar, cx } from "./ui";
@@ -11,7 +11,7 @@ import { Avatar, cx } from "./ui";
 const MAX_AUDIO = 120; // segundos
 
 const preview = (p: ChatPeer) =>
-  p.last_kind === null ? `@${p.username}` : (p.last_mine ? "Você: " : "") + (p.last_kind === "image" ? "📷 Foto" : p.last_kind === "audio" ? "🎤 Áudio" : (p.last_body ?? ""));
+  p.last_kind === null ? `@${p.username}` : (p.last_mine ? "Você: " : "") + (p.last_kind === "image" ? "📷 Foto" : p.last_kind === "audio" ? "🎤 Áudio" : p.last_kind === "sticker" ? "Figurinha" : (p.last_body ?? ""));
 
 const clock = (at: number) => new Date(at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const day = (at: number) => new Date(at).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
@@ -37,6 +37,50 @@ async function shrink(file: File) {
   return canvas.toDataURL("image/jpeg", 0.82);
 }
 
+/** Figurinha: no máximo 320 px, mantendo o fundo transparente. */
+async function shrinkSticker(file: Blob) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 320 / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bmp.width * scale));
+  canvas.height = Math.max(1, Math.round(bmp.height * scale));
+  canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  return canvas.toDataURL("image/webp", 0.9); // navegador sem WebP devolve PNG, que também serve
+}
+
+/** Tipos de áudio aceitos, pelo tipo que o navegador informa ou pela extensão do arquivo. */
+const AUDIO: Record<string, string> = {
+  "audio/mpeg": "audio/mpeg",
+  "audio/mp3": "audio/mpeg",
+  "audio/mp4": "audio/mp4",
+  "audio/x-m4a": "audio/mp4",
+  "audio/m4a": "audio/mp4",
+  "audio/aac": "audio/aac",
+  "audio/ogg": "audio/ogg",
+  "audio/opus": "audio/ogg",
+  "audio/webm": "audio/webm",
+  "audio/wav": "audio/wav",
+  "audio/x-wav": "audio/wav",
+  "audio/wave": "audio/wav",
+};
+const AUDIO_EXT: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", webm: "audio/webm", wav: "audio/wav" };
+const audioMime = (f: File) => AUDIO[f.type.split(";")[0]] ?? AUDIO_EXT[f.name.split(".").pop()?.toLowerCase() ?? ""] ?? null;
+
+/** Explica, em português, por que o microfone não abriu. */
+function micError(e: unknown) {
+  const name = e instanceof DOMException ? e.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError")
+    return "O microfone está bloqueado para este site. Clique no cadeado ao lado do endereço, libere o Microfone e tente de novo. No Windows, confira também Configurações › Privacidade › Microfone.";
+  if (name === "NotFoundError" || name === "OverconstrainedError") return "Nenhum microfone foi encontrado neste computador. Conecte um microfone ou envie um arquivo de áudio pelo clipe.";
+  if (name === "NotReadableError" || name === "AbortError") return "O microfone está em uso por outro programa ou não respondeu. Feche o outro programa e tente de novo.";
+  return "Este navegador não conseguiu gravar áudio. Envie um arquivo de áudio pelo clipe.";
+}
+
+const EMOJIS = "😀 😂 🤣 😊 😍 😘 😎 🤔 😅 😭 😡 🥳 😴 🤯 🙏 👍 👎 👏 🙌 💪 🤝 👀 🔥 💯 ✅ ❌ ⚠️ ❤️ 💙 💚 🎉 🚀 💰 📄 📎 🔗 ⏰ 📞 🐶 🐾 ☕ 🍕 🍺 🏆 ⭐ 💡 🛑 🆗".split(" ");
+/** Mensagem só de emojis (até 3): aparece grande, sem balão. */
+const bigEmoji = (t: string | null) => !!t && t.length <= 16 && /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f|\s)+$/u.test(t) && (t.match(/\p{Extended_Pictographic}/gu)?.length ?? 9) <= 3;
+
 type Recorder = { rec: MediaRecorder; cancel: boolean; tick: ReturnType<typeof setInterval> };
 
 /** Conversas: lista de pessoas de um lado, mensagens do outro. Atualiza sozinho a cada 3 segundos. */
@@ -51,6 +95,10 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
   const [err, setErr] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
   const [recording, setRecording] = useState<number | null>(null);
+  const [panel, setPanel] = useState<"stickers" | "emojis" | null>(null);
+  const [stickers, setStickers] = useState<Sticker[] | null>(null);
+  const [drag, setDrag] = useState(false);
+  const stickerFile = useRef<HTMLInputElement>(null);
   const reload = useRef<(() => Promise<void>) | null>(null);
   const recorder = useRef<Recorder | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -70,9 +118,11 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
         const res = await fetch(`/api/chat${peer ? `?with=${peer}&after=${after}` : ""}`, { cache: "no-store" });
         if (res.status === 401) return window.location.reload();
         if (!res.ok || stop) return;
-        const data = (await res.json()) as { peers: ChatPeer[]; messages?: ChatMsg[]; seen?: number };
+        const data = (await res.json()) as { peers: ChatPeer[]; messages?: ChatMsg[]; seen?: number; gone?: number[] };
         setPeers(data.peers);
         if (!data.messages) return;
+        const gone = data.gone ?? [];
+        if (gone.length) setMsgs((old) => (old.some((m) => gone.includes(m.id) && !m.deleted) ? old.map((m) => (gone.includes(m.id) ? { ...m, deleted: true } : m)) : old));
         const fresh = data.messages;
         if (fresh.length) {
           after = fresh[fresh.length - 1].id;
@@ -148,6 +198,7 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
     setLoaded(false);
     setErr(null);
     setText("");
+    setPanel(null);
     if (id) window.history.replaceState(null, "", `/chat?com=${id}`);
     else window.history.replaceState(null, "", "/chat");
   };
@@ -158,7 +209,7 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
     const res = await sendMessage(to, body, media).catch(() => ({ error: "Não foi possível enviar. Tente de novo." }) as { error?: string });
     setBusy(false);
     if (res.error) return setErr(res.error);
-    if (!media) setText("");
+    if (!media) setText((now) => (now.trim() === body.trim() ? "" : now)); // não apaga o que foi digitado durante o envio
     play("send");
     void reload.current?.();
     input.current?.focus();
@@ -169,20 +220,83 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
     if (peer && body && !busy) void send(peer, body);
   };
 
-  const sendPhoto = async (f: File | null | undefined) => {
+  /** Foto ou arquivo de áudio escolhido, colado ou arrastado. */
+  const sendFile = async (f: File | null | undefined) => {
     if (!peer || !f || busy) return;
-    if (!f.type.startsWith("image/")) return setErr("Escolha uma imagem.");
-    try {
-      await send(peer, "", await shrink(f));
-    } catch {
-      setErr("Não consegui ler essa imagem.");
+    if (f.type.startsWith("image/")) {
+      try {
+        await send(peer, "", await shrink(f));
+      } catch {
+        setErr("Não consegui ler essa imagem.");
+      }
+      return;
     }
+    const mime = audioMime(f);
+    if (!mime) return setErr("Envie uma foto ou um áudio (mp3, m4a, ogg, wav).");
+    if (f.size > 2_500_000) return setErr("Áudio grande demais (até 2,5 MB, uns 2 a 3 minutos).");
+    try {
+      const b64 = (await readAsDataUrl(f)).split(",")[1] ?? "";
+      await send(peer, "", `data:${mime};base64,${b64}`);
+    } catch {
+      setErr("Não consegui ler esse arquivo.");
+    }
+  };
+
+  const loadStickers = async () => {
+    const res = await fetch("/api/stickers", { cache: "no-store" }).catch(() => null);
+    if (res?.ok) setStickers(((await res.json()) as { stickers: Sticker[] }).stickers);
+    else setStickers((old) => old ?? []);
+  };
+
+  const togglePanel = (which: "stickers" | "emojis") => {
+    setPanel((now) => (now === which ? null : which));
+    if (which === "stickers" && stickers === null) void loadStickers();
+  };
+
+  const pickSticker = async (id: number) => {
+    if (!peer || busy) return;
+    setBusy(true);
+    setErr(null);
+    const res = await sendSticker(peer, id).catch(() => ({ error: "Não foi possível enviar. Tente de novo." }));
+    setBusy(false);
+    if (res.error) return setErr(res.error);
+    setPanel(null);
+    play("send");
+    void reload.current?.();
+  };
+
+  const createSticker = async (f: File | null | undefined) => {
+    if (!f) return;
+    if (!f.type.startsWith("image/")) return setErr("Escolha uma imagem para virar figurinha.");
+    setErr(null);
+    try {
+      const res = await addSticker(await shrinkSticker(f));
+      if (res.error) return setErr(res.error);
+      await loadStickers();
+    } catch {
+      setErr("Não consegui usar essa imagem como figurinha.");
+    }
+  };
+
+  const removeSticker = async (id: number) => {
+    const res = await deleteSticker(id).catch(() => ({ error: "Não foi possível excluir." }));
+    if (res.error) return setErr(res.error);
+    setStickers((old) => old?.filter((s) => s.id !== id) ?? null);
+  };
+
+  const removeMessage = async (id: number) => {
+    const res = await deleteMessage(id).catch(() => ({ error: "Não foi possível apagar." }));
+    if (res.error) return setErr(res.error);
+    setMsgs((old) => old.map((m) => (m.id === id ? { ...m, deleted: true } : m)));
+    void reload.current?.();
   };
 
   const startRecording = async () => {
     if (!peer || busy || recorder.current) return;
     const to = peer;
     setErr(null);
+    setPanel(null);
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return setErr(micError(null));
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => MediaRecorder.isTypeSupported(t));
@@ -208,14 +322,16 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
         setRecording(null);
         if (state.cancel || chunks.length === 0) return;
         const mime = (rec.mimeType || type || "audio/webm").split(";")[0];
-        const b64 = (await readAsDataUrl(new Blob(chunks))).split(",")[1] ?? "";
+        const blob = new Blob(chunks);
+        if (blob.size < 600) return setErr("A gravação saiu vazia. Fale por pelo menos 1 segundo e confira se o microfone certo está escolhido no navegador.");
+        const b64 = (await readAsDataUrl(blob)).split(",")[1] ?? "";
         void send(to, "", `data:${mime};base64,${b64}`);
       };
       recorder.current = state;
       setRecording(0);
-      rec.start();
-    } catch {
-      setErr("Não consegui usar o microfone. Libere o microfone para este site no navegador.");
+      rec.start(1000); // em pedaços de 1 s: nada se perde se a gravação for interrompida
+    } catch (e) {
+      setErr(micError(e));
     }
   };
 
@@ -268,14 +384,35 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
       </aside>
 
       {/* Conversa */}
-      <section className={cx("min-h-0 min-w-0 flex-col lg:flex", peer ? "flex" : "hidden")}>
+      <section
+        className={cx("relative min-h-0 min-w-0 flex-col lg:flex", peer ? "flex" : "hidden")}
+        onDragOver={(e) => {
+          if (!peer || !e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setDrag(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrag(false);
+        }}
+        onDrop={(e) => {
+          if (!peer) return;
+          e.preventDefault();
+          setDrag(false);
+          void sendFile(e.dataTransfer.files[0]);
+        }}
+      >
+        {drag && (
+          <div className="pointer-events-none absolute inset-2 z-20 grid place-content-center rounded-[18px] border-2 border-dashed border-accent bg-accent-soft text-[16px] font-semibold text-accent">
+            Solte a foto ou o áudio para enviar
+          </div>
+        )}
         {!current ? (
           <div className="m-auto max-w-xs p-8 text-center">
             <span className="mx-auto grid size-14 place-content-center rounded-2xl bg-accent-soft text-accent">
               <MessageCircle className="size-7" aria-hidden />
             </span>
             <p className="mt-4 text-[17px] font-semibold">Escolha uma pessoa</p>
-            <p className="mt-1 text-sm text-ink-2">Mande texto, foto ou áudio para qualquer pessoa do painel.</p>
+            <p className="mt-1 text-sm text-ink-2">Mande texto, foto, áudio ou figurinha para qualquer pessoa do painel.</p>
           </div>
         ) : (
           <>
@@ -303,8 +440,17 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
                     return (
                       <li key={m.id} className="contents">
                         {newDay && <p className="my-2 self-center rounded-full bg-fill-2 px-3 py-1 text-xs text-ink-3">{day(m.at)}</p>}
-                        <div className={cx("flex max-w-[82%] flex-col sm:max-w-[70%]", m.mine ? "items-end self-end" : "items-start self-start")}>
-                          {m.kind === "image" ? (
+                        <div className={cx("group flex max-w-[82%] flex-col sm:max-w-[70%]", m.mine ? "items-end self-end" : "items-start self-start")}>
+                          {m.deleted ? (
+                            <p className="flex items-center gap-1.5 rounded-[20px] border border-line px-3.5 py-2 text-[14px] italic text-ink-3">
+                              <Ban className="size-3.5" aria-hidden /> Mensagem apagada
+                            </p>
+                          ) : m.kind === "sticker" ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={src} alt="Figurinha" className="size-36 object-contain" />
+                          ) : m.kind === "text" && bigEmoji(m.body) ? (
+                            <p className="px-1 text-[44px] leading-tight">{m.body}</p>
+                          ) : m.kind === "image" ? (
                             <a href={src} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-2xl border border-line">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img src={src} alt="Foto enviada" className="max-h-80 w-auto max-w-full" />
@@ -315,6 +461,18 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
                             <p className={cx("whitespace-pre-wrap break-words rounded-[20px] px-3.5 py-2 text-[15px] leading-snug", m.mine ? "bg-accent text-on-accent" : "bg-fill-2")}>{m.body}</p>
                           )}
                           <span className="mt-0.5 flex items-center gap-1 px-1 text-[11px] tabular-nums text-ink-3">
+                            {m.mine && !m.deleted && (
+                              <button
+                                onClick={() => {
+                                  if (window.confirm("Apagar esta mensagem para os dois?")) void removeMessage(m.id);
+                                }}
+                                aria-label="Apagar mensagem"
+                                title="Apagar mensagem"
+                                className="cursor-pointer rounded-full p-1 text-ink-3 opacity-60 hover:text-bad focus-visible:opacity-100 lg:opacity-0 lg:group-hover:opacity-100"
+                              >
+                                <Trash2 className="size-3.5" aria-hidden />
+                              </button>
+                            )}
                             {clock(m.at)}
                             {m.mine && m.id === lastMine?.id && m.id <= seen && (
                               <>
@@ -334,6 +492,80 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
               <p role="alert" className="border-t border-line bg-bad/10 px-5 py-2 text-[13px] text-bad-ink">
                 {err}
               </p>
+            )}
+
+            {panel && recording === null && (
+              <div className="border-t border-line bg-fill">
+                <div className="flex items-center gap-1 px-3 pt-2">
+                  {(["stickers", "emojis"] as const).map((t) => (
+                    <button key={t} onClick={() => togglePanel(t)} aria-pressed={panel === t} className={cx("cursor-pointer rounded-full px-3 py-1.5 text-[13px] font-semibold", panel === t ? "bg-accent text-on-accent" : "text-ink-2 hover:bg-fill-2")}>
+                      {t === "stickers" ? "Figurinhas" : "Emojis"}
+                    </button>
+                  ))}
+                  <button onClick={() => setPanel(null)} aria-label="Fechar" className="ml-auto grid size-8 cursor-pointer place-content-center rounded-full text-ink-3 hover:bg-fill-2">
+                    <X className="size-4" aria-hidden />
+                  </button>
+                </div>
+                {panel === "emojis" ? (
+                  <div className="scroll-thin grid max-h-44 grid-cols-[repeat(auto-fill,minmax(40px,1fr))] gap-0.5 overflow-y-auto p-3">
+                    {EMOJIS.map((e) => (
+                      <button
+                        key={e}
+                        onClick={() => {
+                          setText((t) => t + e);
+                          input.current?.focus();
+                        }}
+                        className="press grid size-10 cursor-pointer place-content-center rounded-xl text-[24px] hover:bg-fill-2"
+                      >
+                        {e}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="scroll-thin grid max-h-52 grid-cols-[repeat(auto-fill,minmax(76px,1fr))] gap-2 overflow-y-auto p-3">
+                    <input
+                      ref={stickerFile}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        void createSticker(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                    <button onClick={() => stickerFile.current?.click()} title="Criar figurinha a partir de uma imagem" className="press flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line text-[11px] font-medium text-ink-2 hover:bg-fill-2">
+                      <Plus className="size-5" aria-hidden />
+                      Criar
+                    </button>
+                    {stickers === null ? (
+                      <p className="col-span-3 self-center text-sm text-ink-3">Carregando…</p>
+                    ) : stickers.length === 0 ? (
+                      <p className="col-span-3 self-center text-[13px] text-ink-3">Nenhuma figurinha ainda. Crie a primeira com uma imagem (PNG sem fundo fica melhor).</p>
+                    ) : (
+                      stickers.map((s) => (
+                        <div key={s.id} className="group/st relative aspect-square">
+                          <button onClick={() => void pickSticker(s.id)} disabled={busy} aria-label="Enviar figurinha" className="press size-full cursor-pointer rounded-2xl p-1 hover:bg-fill-2 disabled:opacity-50">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={`/api/stickers/${s.id}`} alt="" loading="lazy" className="size-full object-contain" />
+                          </button>
+                          {s.can && (
+                            <button
+                              onClick={() => {
+                                if (window.confirm("Excluir esta figurinha do painel?")) void removeSticker(s.id);
+                              }}
+                              aria-label="Excluir figurinha"
+                              title="Excluir figurinha"
+                              className="absolute -right-1 -top-1 grid size-6 cursor-pointer place-content-center rounded-full bg-bad text-white opacity-70 focus-visible:opacity-100 lg:opacity-0 lg:group-hover/st:opacity-100"
+                            >
+                              <X className="size-3.5" aria-hidden />
+                            </button>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
             )}
 
             <footer className="flex items-end gap-1.5 border-t border-line p-2.5 sm:px-4">
@@ -356,15 +588,18 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
                   <input
                     ref={file}
                     type="file"
-                    accept="image/*"
+                    accept="image/*,audio/*,.mp3,.m4a,.ogg,.opus,.wav,.aac"
                     className="hidden"
                     onChange={(e) => {
-                      void sendPhoto(e.target.files?.[0]);
+                      void sendFile(e.target.files?.[0]);
                       e.target.value = "";
                     }}
                   />
-                  <button onClick={() => file.current?.click()} disabled={busy} aria-label="Enviar foto" title="Enviar foto" className="press grid size-11 shrink-0 cursor-pointer place-content-center rounded-full text-accent hover:bg-fill-2 disabled:opacity-40">
-                    <ImagePlus className="size-[22px]" aria-hidden />
+                  <button onClick={() => file.current?.click()} disabled={busy} aria-label="Enviar foto ou arquivo de áudio" title="Enviar foto ou arquivo de áudio" className="press grid size-11 shrink-0 cursor-pointer place-content-center rounded-full text-accent hover:bg-fill-2 disabled:opacity-40">
+                    <Paperclip className="size-[21px]" aria-hidden />
+                  </button>
+                  <button onClick={() => togglePanel(panel ?? "stickers")} aria-label="Figurinhas e emojis" aria-expanded={panel !== null} title="Figurinhas e emojis" className={cx("press grid size-11 shrink-0 cursor-pointer place-content-center rounded-full hover:bg-fill-2", panel ? "bg-accent-soft text-accent" : "text-accent")}>
+                    <Smile className="size-[22px]" aria-hidden />
                   </button>
                   <textarea
                     ref={input}
@@ -380,7 +615,7 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
                       const img = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
                       if (img) {
                         e.preventDefault();
-                        void sendPhoto(img);
+                        void sendFile(img);
                       }
                     }}
                     rows={1}

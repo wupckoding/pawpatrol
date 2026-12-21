@@ -192,6 +192,17 @@ create table if not exists messages (
   created_at timestamptz not null default now(),
   read_at timestamptz
 );
+-- Figurinhas e mensagens apagadas (o conteúdo some, fica só a marca).
+alter table messages add column if not exists deleted_at timestamptz;
+alter table messages drop constraint if exists messages_kind_check;
+alter table messages add constraint messages_kind_check check (kind in ('text','image','audio','sticker'));
+create table if not exists stickers (
+  id bigserial primary key,
+  mime text not null,
+  data bytea not null,
+  created_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
 create index if not exists messages_from_to_idx on messages (from_id, to_id, id desc);
 create index if not exists messages_to_from_idx on messages (to_id, from_id, id desc);
 create index if not exists messages_unread_idx on messages (to_id) where read_at is null;
