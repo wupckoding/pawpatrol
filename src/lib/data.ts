@@ -648,10 +648,13 @@ export type ChatPeer = {
   role: "admin" | "member";
   online: boolean;
   unread: number;
-  last_kind: "text" | "image" | "audio" | "sticker" | null;
+  last_kind: "text" | "image" | "audio" | "sticker" | "file" | null;
   last_body: string | null;
   last_mine: boolean | null;
   last_s: number | null;
+  /** Elo e sequência de dias (vêm do ranking). */
+  elo?: number;
+  streak?: number;
 };
 
 /** Todo mundo com quem dá para conversar; primeiro quem tem conversa mais recente. */
@@ -673,48 +676,7 @@ export async function chatPeers(me: string) {
   );
 }
 
-export type ChatMsg = { id: number; mine: boolean; kind: "text" | "image" | "audio" | "sticker"; body: string | null; at: number; read: boolean; deleted: boolean };
-
-/** Mensagens entre `me` e `peer` com id maior que `after` (no máximo as 80 mais novas), e marca como lidas as recebidas. */
-export async function chatThread(me: string, peer: string, after = 0) {
-  const rows = await q<ChatMsg>(
-    `select m.id::int id, m.from_id = $1 mine, m.kind, m.body, (extract(epoch from m.created_at) * 1000)::bigint::float8 at, m.read_at is not null as read, m.deleted_at is not null as deleted
-       from messages m
-      where ((m.from_id = $1 and m.to_id = $2) or (m.from_id = $2 and m.to_id = $1)) and m.id > $3
-      order by m.id desc limit 80`,
-    [me, peer, after],
-  );
-  await q("update messages set read_at = now() where to_id = $1 and from_id = $2 and read_at is null", [me, peer]);
-  const [{ seen }] = await q<{ seen: number }>(
-    "select coalesce(max(id), 0)::int seen from messages where from_id = $1 and to_id = $2 and read_at is not null",
-    [me, peer],
-  );
-  // Apagadas há pouco entre as que a tela já tem: ela troca pelo aviso "Mensagem apagada".
-  const gone = after
-    ? await q<{ id: number }>(
-        `select m.id::int id from messages m
-          where ((m.from_id = $1 and m.to_id = $2) or (m.from_id = $2 and m.to_id = $1)) and m.id <= $3 and m.deleted_at > now() - interval '2 minutes'`,
-        [me, peer, after],
-      )
-    : [];
-  return { messages: rows.reverse(), seen, gone: gone.map((g) => g.id) };
-}
-
-export type ChatFresh = { id: number; from_id: string; name: string; kind: "text" | "image" | "audio" | "sticker"; body: string | null };
-
-/** Mensagens ainda não lidas de uma pessoa: quantas, o id mais novo e as que chegaram depois de `after`. */
-export async function chatUnread(me: string, after: number) {
-  const [[sum], fresh] = await Promise.all([
-    q<{ unread: number; last: number }>("select count(*)::int unread, coalesce(max(id), 0)::int as last from messages where to_id = $1 and read_at is null", [me]),
-    q<ChatFresh>(
-      `select m.id::int id, m.from_id, u.name, m.kind, left(m.body, 80) body
-         from messages m join users u on u.id = m.from_id
-        where m.to_id = $1 and m.read_at is null and m.id > $2 order by m.id desc limit 3`,
-      [me, after],
-    ),
-  ]);
-  return { unread: sum.unread, last: sum.last, fresh };
-}
+export type ChatFresh = { id: number; from_id: string; name: string; kind: "text" | "image" | "audio" | "sticker" | "file"; body: string | null; room: string | null; room_name?: string | null };
 
 /* ───────────── PDFs ───────────── */
 

@@ -1,7 +1,8 @@
 import { getUser } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { celebrate } from "@/lib/board";
-import { chatUnread, inbox, touch, workState } from "@/lib/data";
+import { chatUnread } from "@/lib/chat";
+import { inbox, touch, workState } from "@/lib/data";
 
 // O navegador chama a cada 15 s enquanto o painel está aberto e diz há quantos segundos a pessoa não mexe.
 //   - sempre: marca que o painel está aberto (ping_at), para a tela Ao vivo;
@@ -22,6 +23,6 @@ export async function POST(req: Request) {
   // Na primeira chamada (since nulo) só interessa a contagem: nada é "novo" ainda.
   const chatSince = typeof body?.chat === "number" && Number.isSafeInteger(body.chat) ? body.chat : null;
   await celebrate(); // no máximo a cada 15 s: pega o que a última verificação deixou para trás
-  const [box, chat, work] = await Promise.all([inbox(user, 5, since ?? 2147483647), chatUnread(user.id, chatSince ?? 2147483647), workState()]);
+  const [box, chat, work] = await Promise.all([inbox(user, 5, since ?? 2147483647), chatUnread(user, chatSince ?? 2147483647), workState()]);
   return Response.json({ unread: box.unread, last: box.last, fresh: box.items, chat, work: work.on }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -416,8 +416,8 @@ export function Shell({
         ...talk.map((m) => ({
           id: -m.id,
           kind: "chat",
-          text: `${m.name}: ${m.kind === "image" ? "📷 Foto" : m.kind === "audio" ? "🎤 Áudio" : m.kind === "sticker" ? "Figurinha" : (m.body ?? "")}`,
-          href: `/chat?com=${m.from_id}`,
+          text: `${m.name}${m.room ? ` em ${m.room_name ?? "grupo"}` : ""}: ${m.kind === "image" ? "📷 Foto" : m.kind === "audio" ? "🎤 Áudio" : m.kind === "sticker" ? "Figurinha" : m.kind === "file" ? `📎 ${m.body ?? "Arquivo"}` : (m.body ?? "")}`,
+          href: m.room ? `/chat?sala=${m.room}` : `/chat?com=${m.from_id}`,
         })),
       ];
       setToasts((t) => [...fresh.filter((f) => !t.some((x) => x.id === f.id)), ...t].slice(0, 3));

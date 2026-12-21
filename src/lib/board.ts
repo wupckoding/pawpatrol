@@ -225,6 +225,13 @@ export async function board() {
   return (await compute()).board;
 }
 
+let cached: { at: number; board: Board } | null = null;
+/** O ranking com até 30 s de atraso: para telas que só mostram elo e sequência (chat). */
+export async function boardCached() {
+  if (!cached || Date.now() - cached.at > 30_000) cached = { at: Date.now(), board: await board() };
+  return cached.board;
+}
+
 let lastRun = 0;
 let seeded = false;
 

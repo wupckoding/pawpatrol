@@ -203,7 +203,40 @@ create table if not exists messages (
 -- Figurinhas e mensagens apagadas (o conteúdo some, fica só a marca).
 alter table messages add column if not exists deleted_at timestamptz;
 alter table messages drop constraint if exists messages_kind_check;
-alter table messages add constraint messages_kind_check check (kind in ('text','image','audio','sticker'));
+alter table messages add constraint messages_kind_check check (kind in ('text','image','audio','sticker','file'));
+-- Grupos (room = 'all' ou 'team:<líder>'), respostas, reações, fixados e prévias de link.
+alter table messages alter column to_id drop not null;
+alter table messages add column if not exists room text;
+alter table messages add column if not exists reply_to bigint references messages(id) on delete set null;
+alter table messages drop constraint if exists messages_target_check;
+alter table messages add constraint messages_target_check check ((to_id is null) <> (room is null));
+create index if not exists messages_room_idx on messages (room, id desc) where room is not null;
+create table if not exists room_reads (
+  user_id uuid not null references users(id) on delete cascade,
+  room text not null,
+  last_id bigint not null default 0,
+  primary key (user_id, room)
+);
+create table if not exists reactions (
+  message_id bigint not null references messages(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  emoji text not null,
+  created_at timestamptz not null default now(),
+  primary key (message_id, user_id, emoji)
+);
+create table if not exists chat_pins (
+  thread text primary key,
+  message_id bigint not null references messages(id) on delete cascade,
+  pinned_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists link_previews (
+  url text primary key,
+  title text,
+  description text,
+  site text,
+  fetched_at timestamptz not null default now()
+);
 create table if not exists stickers (
   id bigserial primary key,
   mime text not null,

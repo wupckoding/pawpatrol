@@ -7,6 +7,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { celebrate } from "./board";
+import { messageTarget, resolveTarget, threadKey } from "./chat";
 import { q, TZ } from "./db";
 import { clientIp, createSession, destroySession, getUser, sha256, COOKIE } from "./auth";
 import { ARGON, tempPassword } from "./password";
@@ -793,14 +794,59 @@ export async function unpinNotice(id: number) {
 
 /* ───────────── chat ───────────── */
 
-/** Envia uma mensagem para alguém do painel: texto, ou uma foto/áudio em data URL. */
-export async function sendMessage(to: string, text: string, media?: string): Promise<{ error?: string; id?: number }> {
+type Me = Awaited<ReturnType<typeof actor>>;
+type Target = NonNullable<Awaited<ReturnType<typeof resolveTarget>>>;
+
+/** A mensagem citada só vale se for da mesma conversa. */
+async function replyIn(me: Me, target: Target, id: number) {
+  const quoted = await messageTarget(me, id);
+  return quoted && threadKey(me.id, quoted) === threadKey(me.id, target) ? id : null;
+}
+
+const REACTIONS = ["👍", "❤️", "😂", "🔥", "😮", "😢", "🙏", "✅"];
+
+/** Põe ou tira uma reação de quem está logado numa mensagem. */
+export async function reactMessage(id: number, emoji: string): Promise<{ error?: string }> {
   const me = await actor();
-  const p = z.object({ to: uuid, text: z.string().trim().max(2000), media: z.string().max(3_600_000).optional() }).safeParse({ to, text, media });
+  const p = z.object({ id: z.number().int().positive(), emoji: z.string() }).safeParse({ id, emoji });
+  if (!p.success || !REACTIONS.includes(p.data.emoji)) return { error: "Reação inválida." };
+  if (!(await messageTarget(me, p.data.id))) return { error: "Essa mensagem não existe mais." };
+  const gone = await q("delete from reactions where message_id = $1 and user_id = $2 and emoji = $3 returning 1", [p.data.id, me.id, p.data.emoji]);
+  if (!gone.length) await q("insert into reactions (message_id, user_id, emoji) values ($1,$2,$3) on conflict do nothing", [p.data.id, me.id, p.data.emoji]);
+  return {};
+}
+
+/** Fixa uma mensagem no topo da conversa (ou tira, com id nulo). Em grupo, só o admin ou o líder da equipe. */
+export async function pinMessage(to: string, id: number | null): Promise<{ error?: string }> {
+  const me = await actor();
+  const target = await resolveTarget(me, to);
+  if (!target) return { error: "Essa conversa não existe mais." };
+  if (target.room && me.role !== "admin" && target.room !== `team:${me.id}`) return { error: "No grupo, só o administrador ou o líder da equipe pode fixar." };
+  const thread = threadKey(me.id, target);
+  if (id === null) {
+    await q("delete from chat_pins where thread = $1", [thread]);
+    return {};
+  }
+  const mid = z.number().int().positive().safeParse(id);
+  const where = mid.success ? await messageTarget(me, mid.data) : null;
+  if (!where || threadKey(me.id, where) !== thread) return { error: "Essa mensagem não existe mais." };
+  await q(
+    "insert into chat_pins (thread, message_id, pinned_by) values ($1,$2,$3) on conflict (thread) do update set message_id = excluded.message_id, pinned_by = excluded.pinned_by, created_at = now()",
+    [thread, mid.data, me.id],
+  );
+  return {};
+}
+
+/** Envia uma mensagem para alguém do painel: texto, ou uma foto/áudio em data URL. */
+export async function sendMessage(to: string, text: string, media?: string, reply?: number | null): Promise<{ error?: string; id?: number }> {
+  const me = await actor();
+  const p = z
+    .object({ to: z.string().max(60), text: z.string().trim().max(2000), media: z.string().max(3_600_000).optional(), reply: z.number().int().positive().nullish() })
+    .safeParse({ to, text, media, reply });
   if (!p.success) return { error: "Mensagem grande demais." };
-  if (p.data.to === me.id) return { error: "Escolha outra pessoa." };
-  const [peer] = await q("select 1 from users where id = $1 and active", [p.data.to]);
-  if (!peer) return { error: "Essa pessoa não está mais no painel." };
+  const target = await resolveTarget(me, p.data.to);
+  if (!target) return { error: "Essa conversa não existe mais." };
+  const replyTo = p.data.reply ? await replyIn(me, target, p.data.reply) : null;
   const [{ n }] = await q<{ n: number }>("select count(*)::int n from messages where from_id = $1 and created_at > now() - interval '1 minute'", [me.id]);
   if (n >= 40) return { error: "Muitas mensagens em pouco tempo. Espere um instante." };
 
@@ -817,13 +863,15 @@ export async function sendMessage(to: string, text: string, media?: string): Pro
   } else if (!p.data.text) {
     return { error: "Escreva uma mensagem." };
   }
-  const [row] = await q<{ id: number }>("insert into messages (from_id, to_id, kind, body, mime, data) values ($1,$2,$3,$4,$5,$6) returning id::int id", [
+  const [row] = await q<{ id: number }>("insert into messages (from_id, to_id, room, kind, body, mime, data, reply_to) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id::int id", [
     me.id,
-    p.data.to,
+    target.peer ?? null,
+    target.room ?? null,
     kind,
     p.data.text || null,
     mime,
     data,
+    replyTo,
   ]);
   return { id: row.id };
 }
@@ -871,6 +919,10 @@ export async function deleteMessage(id: number): Promise<{ error?: string }> {
       where id = $1 and from_id = $2 and deleted_at is null returning id`,
     [z.number().int().positive().parse(id), me.id],
   );
+  if (rows.length) {
+    await q("delete from reactions where message_id = $1", [id]);
+    await q("delete from chat_pins where message_id = $1", [id]);
+  }
   return rows.length ? {} : { error: "Só dá para apagar as suas mensagens." };
 }
 
@@ -893,12 +945,11 @@ export async function deleteSticker(id: number): Promise<{ error?: string }> {
 
 export async function sendSticker(to: string, id: number): Promise<{ error?: string }> {
   const me = await actor();
-  const p = z.object({ to: uuid, id: z.number().int().positive() }).safeParse({ to, id });
-  if (!p.success || p.data.to === me.id) return { error: "Escolha outra pessoa." };
-  const [peer] = await q("select 1 from users where id = $1 and active", [p.data.to]);
-  if (!peer) return { error: "Essa pessoa não está mais no painel." };
+  const p = z.object({ to: z.string().max(60), id: z.number().int().positive() }).safeParse({ to, id });
+  const target = p.success ? await resolveTarget(me, p.data.to) : null;
+  if (!p.success || !target) return { error: "Essa conversa não existe mais." };
   const [{ n }] = await q<{ n: number }>("select count(*)::int n from messages where from_id = $1 and created_at > now() - interval '1 minute'", [me.id]);
   if (n >= 40) return { error: "Muitas mensagens em pouco tempo. Espere um instante." };
-  const rows = await q("insert into messages (from_id, to_id, kind, mime, data) select $1, $2, 'sticker', mime, data from stickers where id = $3 returning id", [me.id, p.data.to, p.data.id]);
+  const rows = await q("insert into messages (from_id, to_id, room, kind, mime, data) select $1, $2, $3, 'sticker', mime, data from stickers where id = $4 returning id", [me.id, target.peer ?? null, target.room ?? null, p.data.id]);
   return rows.length ? {} : { error: "Essa figurinha não existe mais." };
 }
