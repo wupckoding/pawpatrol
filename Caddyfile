@@ -1,4 +1,9 @@
 {$DOMAIN} {
 	encode zstd gzip
+
+	# www.dominio → dominio (quando o DOMAIN lista os dois).
+	@www header_regexp www Host ^www\.(.+)$
+	redir @www https://{re.www.1}{uri} permanent
+
 	reverse_proxy app:3000
 }

@@ -77,7 +77,7 @@ if [ "$DOMAIN" = ":80" ]; then
   IP=$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
   URL="http://$IP"
 else
-  URL="https://$DOMAIN"
+  URL="https://${DOMAIN%%,*}"
 fi
 
 say "PawPatrol no ar: $URL"
