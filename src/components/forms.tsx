@@ -8,6 +8,7 @@ import {
   createUser,
   deleteLink,
   deleteLinks,
+  deleteUser,
   removeAvatar,
   importLinks,
   login,
@@ -246,6 +247,20 @@ export function UserActions({ id, active, self, leader, photo }: { id: string; a
           <button className="btn h-10 px-3 text-[13px]" disabled={pending} onClick={() => start(() => setActive(id, true))}>
             Reativar
           </button>
+        )}
+        {!leader && !active && (
+          <ConfirmButton
+            className="btn btn-danger h-10 px-3 text-[13px]"
+            disabled={pending}
+            title="Excluir esta conta de vez?"
+            message="A conta sai do banco de dados com os grupos, o histórico de verificações, os prints e a foto. Os links dela voltam para o estoque. Isso não pode ser desfeito."
+            confirmLabel="Excluir conta"
+            danger
+            typed="EXCLUIR"
+            onConfirm={async () => setResult(await deleteUser(id))}
+          >
+            <Trash2 className="size-4" aria-hidden /> Excluir conta
+          </ConfirmButton>
         )}
         {!leader && photo && (
           <ConfirmButton
@@ -644,7 +659,7 @@ export function PassOne({ id, people }: { id: string; people: { id: string; name
 
 /* ───────────── Auditoria ───────────── */
 
-export function RulesForm({ rules }: { rules: { proofBroken: boolean; proofPct: number; minSeconds: number } }) {
+export function RulesForm({ rules }: { rules: { proofBroken: boolean; proofPct: number; minSeconds: number; dailyGoal: number } }) {
   const [state, onSubmit, pending] = useForm(saveRules);
   return (
     <form onSubmit={onSubmit} className="space-y-4">
@@ -673,6 +688,16 @@ export function RulesForm({ rules }: { rules: { proofBroken: boolean; proofPct: 
           <input id="min_seconds" name="min_seconds" type="number" min={0} max={600} defaultValue={rules.minSeconds} required className="field !w-24" />
           <span className="text-sm text-ink-2">segundos</span>
         </div>
+      </div>
+      <div>
+        <label htmlFor="daily_goal" className="label">
+          Meta diária por pessoa
+        </label>
+        <div className="flex items-center gap-2">
+          <input id="daily_goal" name="daily_goal" type="number" min={0} max={100000} defaultValue={rules.dailyGoal} required className="field !w-24" />
+          <span className="text-sm text-ink-2">links verificados por dia</span>
+        </div>
+        <p className="mt-1.5 text-[13px] leading-snug text-ink-3">Aparece no Início de cada funcionário e na tela Ao vivo. Use 0 para não ter meta.</p>
       </div>
       <Feedback state={state} />
       <Submit pending={pending} className="w-full">

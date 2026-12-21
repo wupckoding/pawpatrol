@@ -133,6 +133,9 @@ create table if not exists avatars (
   data bytea not null
 );
 
+-- Ao vivo: ping_at = o painel está aberto (mesmo sem mexer); last_seen_at = mexeu no painel.
+alter table users add column if not exists ping_at timestamptz;
+
 create table if not exists settings (
   key text primary key,
   value text not null

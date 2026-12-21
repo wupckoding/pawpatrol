@@ -4,7 +4,12 @@ import { requireUser } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { ago } from "@/lib/format";
 import { PageHeader, Panel } from "@/components/ui";
-import { AvatarEditor, ProfileForm } from "@/components/profile";
+import { AvatarEditor, ProfileForm, SignOutOthersButton } from "@/components/profile";
+import { Laptop, Smartphone } from "lucide-react";
+import { cookies } from "next/headers";
+import { COOKIE, sha256 } from "@/lib/auth";
+import { sessionsOf } from "@/lib/data";
+import { device } from "@/lib/format";
 import { ApiKeyForm, PasswordForm, RevokeKeyButton } from "@/components/forms";
 
 export const metadata: Metadata = { title: "Perfil" };
@@ -17,6 +22,7 @@ export default async function Settings() {
         "select id, name, last_used_at, created_at from api_keys order by created_at desc",
       )
     : [];
+  const sessions = await sessionsOf(user.id, sha256((await cookies()).get(COOKIE)?.value ?? ""));
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host") ?? "seu-dominio"}`;
 
@@ -36,10 +42,38 @@ export default async function Settings() {
               <PasswordForm />
             </div>
           </Panel>
+          <Panel title="Aparelhos conectados" hint="Onde a sua conta está aberta agora." i={3}>
+            <ul className="divide-y divide-line">
+              {sessions.map((s) => {
+                const name = device(s.user_agent);
+                const Icon = /iPhone|Android/.test(name) ? Smartphone : Laptop;
+                return (
+                  <li key={s.id} className="flex items-center gap-3 px-5 py-3.5">
+                    <span className="grid size-10 shrink-0 place-content-center rounded-[11px] bg-fill-2 text-ink-2">
+                      <Icon className="size-5" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[15px] font-medium">{name}</p>
+                      <p className="truncate text-[13px] text-ink-3">
+                        entrou {ago(s.created_at)}
+                        {s.ip && s.ip !== "local" ? ` · IP ${s.ip}` : ""}
+                      </p>
+                    </div>
+                    {s.current && <span className="chip shrink-0 bg-ok/15 text-ok-ink">Este aparelho</span>}
+                  </li>
+                );
+              })}
+            </ul>
+            {sessions.length > 1 && (
+              <div className="border-t border-line p-5">
+                <SignOutOthersButton others={sessions.filter((s) => !s.current).length} />
+              </div>
+            )}
+          </Panel>
         </div>
 
         {isAdmin && (
-          <Panel title="Integração com outro painel" hint="Para o seu outro sistema descobrir de quem é um link." i={3}>
+          <Panel title="Integração com outro painel" hint="Para o seu outro sistema descobrir de quem é um link." i={4}>
             <div className="space-y-5 p-5">
               <p className="text-sm leading-relaxed text-ink-2">
                 Seu outro painel pode perguntar ao PawPatrol <strong className="font-semibold text-ink">de qual funcionário veio um link</strong>. Crie uma chave e use na chamada abaixo.

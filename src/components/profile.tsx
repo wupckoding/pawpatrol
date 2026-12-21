@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Camera, Check, LoaderCircle, Trash2 } from "lucide-react";
-import { removeAvatar, saveAvatar, saveProfile, type FormState } from "@/lib/actions";
+import { Camera, Check, LoaderCircle, LogOut, Trash2 } from "lucide-react";
+import { removeAvatar, saveAvatar, saveProfile, signOutOthers, type FormState } from "@/lib/actions";
 import { Avatar, cx } from "./ui";
 import { ConfirmButton } from "./dialog";
 import { Feedback, Submit, useForm } from "./forms";
@@ -170,5 +170,28 @@ export function ProfileForm({ name, bio, color }: { name: string; bio: string | 
       <Feedback state={state} />
       <Submit pending={pending}>Salvar perfil</Submit>
     </form>
+  );
+}
+
+/** Botão que desconecta os outros aparelhos de quem está logado. */
+export function SignOutOthersButton({ others }: { others: number }) {
+  const [state, setState] = useState<FormState>(null);
+  if (others === 0 && !state) return null;
+  return (
+    <div className="space-y-2">
+      {others > 0 && (
+        <ConfirmButton
+          className="btn btn-danger"
+          title="Sair dos outros aparelhos?"
+          message={`${others} aparelho${others === 1 ? "" : "s"} além deste ${others === 1 ? "vai" : "vão"} precisar entrar de novo.`}
+          confirmLabel="Sair"
+          danger
+          onConfirm={async () => setState(await signOutOthers())}
+        >
+          <LogOut className="size-4" aria-hidden /> Sair dos outros aparelhos
+        </ConfirmButton>
+      )}
+      <Feedback state={state} />
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { ArrowLeft, CalendarDays, CircleCheck, Folder, History, Hourglass, Link2, ListChecks, Timer, TriangleAlert } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
@@ -17,7 +17,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
   const id = z.string().uuid().safeParse((await params).id).data;
   if (!id) notFound();
   const p = await person(id);
-  if (!p) notFound();
+  if (!p) redirect("/admin/team");
   const [days, groups, recent] = await Promise.all([activityOf(id, 14), groupsOf(id), feed(15, id)]);
   const maxN = Math.max(1, ...days.map((d) => d.n));
 

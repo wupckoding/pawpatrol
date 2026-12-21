@@ -13,7 +13,7 @@ export default async function DeskLayout({ children }: { children: React.ReactNo
       me={{ name: user.name, username: user.username, color: user.color, avatar: user.avatar, role: user.role }}
       theme={theme}
       demo={process.env.SEED_DEMO === "true"}
-      badges={{ "/links": n.pending, "/admin/audit": n.proofs, "/admin/links": n.stock }}
+      badges={{ "/links": n.pending, "/admin/audit": n.proofs, "/admin/links": n.stock, "/admin/activity": n.online }}
     >
       {children}
     </Shell>

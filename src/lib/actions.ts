@@ -315,6 +315,46 @@ export async function setActive(userId: string, active: boolean) {
   revalidatePath("/", "layout");
 }
 
+/**
+ * Exclui de vez uma conta já desativada. Os links dela voltam para o estoque (lote "De <nome>"),
+ * como pendentes; grupos, verificações, prints, presença e foto são apagados junto.
+ */
+export async function deleteUser(userId: string): Promise<FormState> {
+  const me = await admin();
+  const id = uuid.parse(userId);
+  if (id === me.id) return { error: "Você não pode excluir a própria conta." };
+  const [target] = await q<{ name: string }>("select name from users where id = $1 and not active", [id]);
+  if (!target) return { error: "Só é possível excluir contas desativadas. Desative primeiro." };
+  try {
+    // Volta para o estoque o que não estiver lá ainda (o estoque não aceita o mesmo endereço duas vezes).
+    const back = await q(
+      `update links l
+          set owner_id = null, group_id = null, status = 'pending', note = null, checked_at = null, opened_at = null,
+              assigned_by = null, assigned_at = null, batch = $2
+        where l.owner_id = $1
+          and not exists (select 1 from links s where s.owner_id is null and s.url_key = l.url_key)
+          and l.id in (select distinct on (url_key) id from links where owner_id = $1 order by url_key, seq)
+        returning l.id`,
+      [id, `De ${target.name}`.slice(0, 60)],
+    );
+    await q("delete from users where id = $1 and not active", [id]);
+    revalidatePath("/", "layout");
+    return { ok: `Conta de ${target.name} excluída. ${back.length} link(s) voltaram para o estoque.` };
+  } catch (e) {
+    console.error("[pawpatrol] deleteUser:", e);
+    return { error: "Não foi possível excluir a conta. Tente de novo." };
+  }
+}
+
+/** Encerra as outras sessões de quem está logado (os outros aparelhos saem na hora). */
+export async function signOutOthers(): Promise<FormState> {
+  const me = await actor();
+  const token = (await cookies()).get(COOKIE)?.value ?? "";
+  const rows = await q("delete from sessions where user_id = $1 and token_hash <> $2 returning 1", [me.id, sha256(token)]);
+  revalidatePath("/settings");
+  return { ok: rows.length ? `${rows.length} aparelho(s) desconectado(s).` : "Não havia outros aparelhos conectados." };
+}
+
 /* ───────────── admin: links ───────────── */
 
 export async function importLinks(_: FormState, fd: FormData): Promise<FormState> {
@@ -586,14 +626,19 @@ export async function reviewProof(id: string, verdict: "approved" | "rejected") 
 export async function saveRules(_: FormState, fd: FormData): Promise<FormState> {
   await admin();
   const parsed = z
-    .object({ proof_broken: z.string().optional(), proof_pct: z.coerce.number().int().min(0).max(100), min_seconds: z.coerce.number().int().min(0).max(600) })
+    .object({
+      proof_broken: z.string().optional(),
+      proof_pct: z.coerce.number().int().min(0).max(100),
+      min_seconds: z.coerce.number().int().min(0).max(600),
+      daily_goal: z.coerce.number().int().min(0).max(100000).default(0),
+    })
     .safeParse(Object.fromEntries(fd));
-  if (!parsed.success) return { error: "Use de 0 a 100 no sorteio e de 0 a 600 segundos no tempo mínimo." };
-  const { proof_broken, proof_pct, min_seconds } = parsed.data;
+  if (!parsed.success) return { error: "Use de 0 a 100 no sorteio, de 0 a 600 segundos no tempo mínimo e um número inteiro na meta." };
+  const { proof_broken, proof_pct, min_seconds, daily_goal } = parsed.data;
   await q(
-    `insert into settings (key, value) values ('proof_broken', $1), ('proof_pct', $2), ('min_seconds', $3)
+    `insert into settings (key, value) values ('proof_broken', $1), ('proof_pct', $2), ('min_seconds', $3), ('daily_goal', $4)
      on conflict (key) do update set value = excluded.value`,
-    [proof_broken ? "1" : "0", String(proof_pct), String(min_seconds)],
+    [proof_broken ? "1" : "0", String(proof_pct), String(min_seconds), String(daily_goal)],
   );
   revalidatePath("/", "layout");
   return { ok: "Regras salvas." };

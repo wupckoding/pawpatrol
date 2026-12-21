@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Activity, Contact, LayoutGrid, Link2, ListChecks, LogOut, Moon, PawPrint, Search, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
+import { Contact, LayoutGrid, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
 import { findOwner, logout } from "@/lib/actions";
 import type { LookupHit } from "@/lib/data";
 import { ago } from "@/lib/format";
@@ -20,7 +20,7 @@ const NAV = [
   { href: "/people", label: "Time", Icon: Contact, admin: false },
   { href: "/admin/links", label: "Links", Icon: Link2, admin: true },
   { href: "/admin/team", label: "Equipe", Icon: Users, admin: true },
-  { href: "/admin/activity", label: "Atividade", Icon: Activity, admin: true },
+  { href: "/admin/activity", label: "Ao vivo", Icon: Radio, admin: true },
   { href: "/admin/audit", label: "Auditoria", Icon: ShieldCheck, admin: true },
   { href: "/settings", label: "Perfil", Icon: UserRound, admin: null },
 ] as const;
@@ -99,7 +99,7 @@ function Sidebar({ me, theme, badges }: { me: Me; theme: "light" | "dark"; badge
           >
             <Icon className={cx("size-[19px]", active ? "text-on-accent" : "text-accent")} aria-hidden />
             {label}
-            {badges[href] > 0 && <span className={cx("badge ml-auto", active && "!bg-white/25")}>{badges[href] > 999 ? "999+" : badges[href]}</span>}
+            {badges[href] > 0 && <span className={cx("badge ml-auto", href === "/admin/activity" && "!bg-ok", active && "!bg-white/25")}>{badges[href] > 999 ? "999+" : badges[href]}</span>}
           </Link>
         ))}
       </nav>
@@ -180,7 +180,7 @@ function BottomNav({ role, badges }: { role: Me["role"]; badges: Badges }) {
         >
           <span className="relative">
             <Icon className="size-6" strokeWidth={active ? 2.4 : 2} aria-hidden />
-            {badges[href] > 0 && <span className="badge absolute -right-3 -top-1.5 !h-4 !min-w-4 !px-1 !text-[10px]">{badges[href] > 99 ? "99+" : badges[href]}</span>}
+            {badges[href] > 0 && <span className={cx("badge absolute -right-3 -top-1.5 !h-4 !min-w-4 !px-1 !text-[10px]", href === "/admin/activity" && "!bg-ok")}>{badges[href] > 99 ? "99+" : badges[href]}</span>}
           </span>
           <span className="max-w-full truncate px-0.5">{label}</span>
         </Link>
@@ -318,8 +318,8 @@ export function Shell({ me, theme, demo, badges = {}, children }: { me: Me; them
     return () => window.removeEventListener("keydown", onKey);
   }, [isAdmin]);
 
-  // Presença: 1 ping por minuto enquanto houve uso (mouse, teclado, toque) nos últimos 5 minutos.
-  // Vale mesmo com a aba em segundo plano, porque verificar um link é feito em outra aba.
+  // Presença: um ping a cada 20 s enquanto o painel está aberto, dizendo há quanto tempo a pessoa não mexe
+  // (mouse, teclado, toque). Vale com a aba em segundo plano, porque verificar um link é feito em outro navegador.
   useEffect(() => {
     let last = Date.now();
     const touch = (e: Event) => {
@@ -328,11 +328,15 @@ export function Shell({ me, theme, demo, badges = {}, children }: { me: Me; them
     const events = ["pointerdown", "pointermove", "keydown", "scroll", "focus"] as const;
     events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
     const ping = async () => {
-      if (Date.now() - last > 5 * 60_000) return;
-      const res = await fetch("/api/heartbeat", { method: "POST" }).catch(() => null);
+      const res = await fetch("/api/heartbeat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idle: Math.round((Date.now() - last) / 1000) }),
+      }).catch(() => null);
       if (res?.status === 401) window.location.reload(); // sessão encerrada pelo admin
     };
-    const t = setInterval(ping, 60_000);
+    void ping();
+    const t = setInterval(ping, 20_000);
     return () => {
       clearInterval(t);
       events.forEach((e) => window.removeEventListener(e, touch));

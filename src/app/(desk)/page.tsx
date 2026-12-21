@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Activity, ArrowRight, BarChart3, Boxes, Camera, ChevronRight, CircleCheck, Folder, Hourglass, ListChecks, Radio, Target, Timer, TriangleAlert, Trophy, Users } from "lucide-react";
 import { requireUser, type User } from "@/lib/auth";
 import { TZ } from "@/lib/db";
-import { badges, countsOf, feed, groupsOf, minutesToday, peers, series, team } from "@/lib/data";
+import { badges, countsOf, feed, groupsOf, minutesToday, peers, rules, series, team } from "@/lib/data";
 import { ago, host, minutes, pct } from "@/lib/format";
 import { Avatar, Bars, Empty, Kpi, PageHeader, Progress, Ring, Widget } from "@/components/ui";
 import { CountUp } from "@/components/count-up";
@@ -32,7 +32,7 @@ const ICON = "size-[18px]";
 /* ───────────── Início do funcionário ───────────── */
 
 async function MemberHome({ user }: { user: User }) {
-  const [c, days, mins, groups, people] = await Promise.all([countsOf(user.id), series(user.id), minutesToday(user.id), groupsOf(user.id), peers()]);
+  const [c, days, mins, groups, people, { dailyGoal: goal }] = await Promise.all([countsOf(user.id), series(user.id), minutesToday(user.id), groupsOf(user.id), peers(), rules()]);
   const rank = people.filter((p) => p.role === "member").sort((a, b) => b.week - a.week || a.name.localeCompare(b.name));
   const place = rank.findIndex((p) => p.id === user.id);
   const podium = rank.slice(0, 5);
@@ -44,7 +44,19 @@ async function MemberHome({ user }: { user: User }) {
     <div className="space-y-4 sm:space-y-5">
       <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4 [&>*]:min-w-0">
         <Kpi label="Pendentes" value={<CountUp value={c.pending} />} sub={`de ${c.total} links`} icon={<Hourglass className="size-[18px]" />} tone="warn" i={1} />
-        <Kpi label="Verificados hoje" value={<CountUp value={today} />} sub="links diferentes" icon={<ListChecks className="size-[18px]" />} i={2} />
+        <Kpi
+          label="Verificados hoje"
+          value={
+            <>
+              <CountUp value={today} />
+              {goal > 0 && <span className="text-lg font-semibold text-ink-3"> / {goal}</span>}
+            </>
+          }
+          sub={goal > 0 ? (today >= goal ? "meta do dia batida 🎉" : `faltam ${goal - today} para a meta`) : "links diferentes"}
+          icon={<ListChecks className="size-[18px]" />}
+          tone={goal > 0 && today >= goal ? "ok" : "accent"}
+          i={2}
+        />
         <Kpi label="Tempo ativo hoje" value={minutes(mins)} sub="com o painel em uso" icon={<Timer className="size-[18px]" />} tone="ok" i={3} />
         <Kpi label="Quebrados" value={<CountUp value={c.broken} />} sub="marcados por você" icon={<TriangleAlert className="size-[18px]" />} tone="bad" i={4} />
       </div>
@@ -145,7 +157,7 @@ async function AdminHome() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {(todo.proofs > 0 || todo.stock > 0 || idle.length > 0) && (
+      {(todo.proofs > 0 || todo.stock > 0 || idle.length > 0 || online.length > 0) && (
         <div className="rise flex flex-wrap gap-2">
           {todo.proofs > 0 && (
             <Link href="/admin/audit" className="press card flex h-11 items-center gap-2.5 rounded-full pl-2 pr-3.5 text-[14px] font-medium">
@@ -161,6 +173,14 @@ async function AdminHome() {
                 <Boxes className="size-4" aria-hidden />
               </span>
               {todo.stock} link{todo.stock === 1 ? "" : "s"} no estoque para distribuir <ChevronRight className="size-4 text-ink-3" aria-hidden />
+            </Link>
+          )}
+          {online.length > 0 && (
+            <Link href="/admin/activity" className="press card flex h-11 items-center gap-2.5 rounded-full pl-2 pr-3.5 text-[14px] font-medium">
+              <span className="grid size-7 place-content-center rounded-full bg-ok text-white">
+                <Radio className="size-4" aria-hidden />
+              </span>
+              {online.length} online agora <ChevronRight className="size-4 text-ink-3" aria-hidden />
             </Link>
           )}
           {idle.length > 0 && (

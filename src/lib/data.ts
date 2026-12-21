@@ -300,8 +300,8 @@ export async function reportsOf(leaderId: string) {
 
 /* ───────────── Prova de trabalho ───────────── */
 
-export type Rules = { proofBroken: boolean; proofPct: number; minSeconds: number };
-const DEFAULT_RULES: Rules = { proofBroken: true, proofPct: 20, minSeconds: 5 };
+export type Rules = { proofBroken: boolean; proofPct: number; minSeconds: number; dailyGoal: number };
+const DEFAULT_RULES: Rules = { proofBroken: true, proofPct: 20, minSeconds: 5, dailyGoal: 0 };
 
 export async function rules(): Promise<Rules> {
   const rows = await q<{ key: string; value: string }>("select key, value from settings");
@@ -314,6 +314,7 @@ export async function rules(): Promise<Rules> {
     proofBroken: m.has("proof_broken") ? m.get("proof_broken") === "1" : DEFAULT_RULES.proofBroken,
     proofPct: num("proof_pct", DEFAULT_RULES.proofPct, 100),
     minSeconds: num("min_seconds", DEFAULT_RULES.minSeconds, 600),
+    dailyGoal: num("daily_goal", DEFAULT_RULES.dailyGoal, 100000),
   };
 }
 
@@ -423,11 +424,122 @@ export async function peers() {
 
 /** Números que viram bolinhas no menu: pendentes de quem está logado, e para o admin a fila de prints e o estoque. */
 export async function badges(userId: string, isAdmin: boolean) {
-  const [row] = await q<{ pending: number; proofs: number; stock: number }>(
+  const [row] = await q<{ pending: number; proofs: number; stock: number; online: number }>(
     `select (select count(*) from links where owner_id = $1 and status = 'pending')::int pending,
             (select count(*) from proofs where review = 'pending' and $2)::int proofs,
-            (select count(*) from links where owner_id is null and $2)::int stock`,
+            (select count(*) from links where owner_id is null and $2)::int stock,
+            (select count(*) from users where $2 and active and role = 'member' and last_seen_at > now() - interval '2 minutes')::int online`,
     [userId, isAdmin],
   );
   return row;
+}
+
+/* ───────────── Ao vivo ───────────── */
+
+/** working = copiou ou marcou um link há pouco · online = mexendo no painel · away = painel aberto, parado · offline */
+export type LiveState = "working" | "online" | "away" | "offline";
+
+export type LivePerson = {
+  id: string;
+  name: string;
+  color: string;
+  avatar: string | null;
+  leader_name: string | null;
+  state: LiveState;
+  /** Segundos desde a última vez que mexeu no painel / que o painel deu sinal; null = nunca. */
+  seen_s: number | null;
+  ping_s: number | null;
+  /** Link que a pessoa copiou/abriu e ainda não marcou (últimos 15 min). */
+  open_title: string | null;
+  open_url: string | null;
+  open_s: number | null;
+  /** Última verificação. */
+  last_status: "ok" | "broken" | null;
+  last_title: string | null;
+  last_url: string | null;
+  check_s: number | null;
+  hour: number;
+  today: number;
+  week: number;
+  minutes_today: number;
+  pending: number;
+  total: number;
+};
+
+export type Live = {
+  people: LivePerson[];
+  /** Verificações do time nos últimos 60 minutos, em 12 blocos de 5 minutos (o último é o mais recente). */
+  buckets: number[];
+  feed: { id: string; name: string; color: string; avatar: string | null; status: "ok" | "broken"; url: string | null; title: string | null; s: number }[];
+  goal: number;
+};
+
+const ORDER: Record<LiveState, number> = { working: 0, online: 1, away: 2, offline: 3 };
+
+export async function live(): Promise<Live> {
+  const [rows, buckets, recent, r] = await Promise.all([
+    q<Omit<LivePerson, "state">>(
+      `select u.id, u.name, u.color, ${AVATAR("u")} avatar,
+              (select name from users b where b.id = u.leader_id) leader_name,
+              extract(epoch from now() - u.last_seen_at)::int seen_s,
+              extract(epoch from now() - u.ping_at)::int ping_s,
+              o.title open_title, o.url open_url, extract(epoch from now() - o.opened_at)::int open_s,
+              c.status last_status, c.title last_title, c.url last_url, extract(epoch from now() - c.created_at)::int check_s,
+              coalesce(h.hour, 0)::int as hour, coalesce(h.today, 0)::int today, coalesce(h.week, 0)::int week,
+              coalesce(a.active_minutes, 0)::int minutes_today,
+              coalesce(l.pending, 0)::int pending, coalesce(l.total, 0)::int total
+         from users u
+         left join lateral (
+           select title, url, opened_at from links
+            where owner_id = u.id and status = 'pending' and opened_at > now() - interval '15 minutes'
+            order by opened_at desc limit 1) o on true
+         left join lateral (
+           select k.status, k.created_at, l.title, l.url from checks k left join links l on l.id = k.link_id
+            where k.user_id = u.id order by k.created_at desc limit 1) c on true
+         left join (
+           select user_id,
+                  count(*) filter (where created_at > now() - interval '1 hour') as hour,
+                  ${DISTINCT_LINK} filter (where (created_at at time zone $1)::date = ${TODAY}) today,
+                  count(distinct (coalesce(link_id::text, 'x' || id::text), (created_at at time zone $1)::date)) week
+             from checks where (created_at at time zone $1)::date > ${TODAY} - 7 group by 1) h on h.user_id = u.id
+         left join activity_days a on a.user_id = u.id and a.day = ${TODAY}
+         left join (select owner_id, count(*) total, count(*) filter (where status = 'pending') pending from links group by 1) l on l.owner_id = u.id
+        where u.active and u.role = 'member'`,
+      [TZ],
+    ),
+    q<{ n: number }>(
+      `select count(c.id)::int n
+         from generate_series(0, 11) g(i)
+         left join checks c on c.created_at > now() - interval '60 minutes'
+              and floor(extract(epoch from now() - c.created_at) / 300)::int = 11 - g.i
+        group by g.i order by g.i`,
+    ),
+    q<Live["feed"][number]>(
+      `select c.id::text, u.name, u.color, ${AVATAR("u")} avatar, c.status, l.url, l.title,
+              extract(epoch from now() - c.created_at)::int s
+         from checks c join users u on u.id = c.user_id left join links l on l.id = c.link_id
+        order by c.created_at desc limit 14`,
+    ),
+    rules(),
+  ]);
+  const people = rows
+    .map((p): LivePerson => {
+      const work = Math.min(p.open_s ?? Infinity, p.check_s ?? Infinity);
+      const state: LiveState = work <= 180 ? "working" : (p.seen_s ?? Infinity) <= 120 ? "online" : (p.ping_s ?? Infinity) <= 150 ? "away" : "offline";
+      return { ...p, state };
+    })
+    .sort((a, b) => ORDER[a.state] - ORDER[b.state] || b.today - a.today || a.name.localeCompare(b.name));
+  return { people, buckets: buckets.map((b) => b.n), feed: recent, goal: r.dailyGoal };
+}
+
+/* ───────────── Sessões (aparelhos conectados) ───────────── */
+
+export type SessionRow = { id: string; ip: string | null; user_agent: string | null; created_at: Date; current: boolean };
+
+export async function sessionsOf(userId: string, currentHash: string) {
+  return q<SessionRow>(
+    `select left(token_hash, 12) id, ip, user_agent, created_at, token_hash = $2 current
+       from sessions where user_id = $1 and expires_at > now() order by (token_hash = $2) desc, created_at desc`,
+    [userId, currentHash],
+  );
 }
