@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Contact, FileText, LayoutGrid, Megaphone, MessageCircle, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
+import { Contact, FileText, LayoutGrid, Megaphone, MessageCircle, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, Send, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
 import { findOwner, logout } from "@/lib/actions";
 import type { ChatFresh, EventRow, LookupHit, Notice, WorkState } from "@/lib/data";
 import { ago, eventText } from "@/lib/format";
@@ -81,7 +81,7 @@ function ThemeToggle({ initial, compact }: { initial: "light" | "dark"; compact?
 
 /* ───────────── Barra lateral (computador) ───────────── */
 
-function Sidebar({ me, theme, badges }: { me: Me; theme: "light" | "dark"; badges: Badges }) {
+function Sidebar({ me, theme, badges, telegram }: { me: Me; theme: "light" | "dark"; badges: Badges; telegram: string | null }) {
   const nav = useNav(me.role);
   return (
     <aside className="slide-right fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-line bg-sunken p-3 lg:flex">
@@ -112,6 +112,12 @@ function Sidebar({ me, theme, badges }: { me: Me; theme: "light" | "dark"; badge
       </nav>
 
       <div className="space-y-0.5 border-t border-line pt-2">
+        {telegram && (
+          <a href={telegram} target="_blank" rel="noreferrer" className="press mb-1 flex h-11 items-center gap-3 rounded-xl bg-[#229ED9]/15 px-3 text-[15px] font-semibold text-[#229ED9] hover:bg-[#229ED9]/25">
+            <Send className="size-[18px]" aria-hidden />
+            Grupo no Telegram
+          </a>
+        )}
         <ThemeToggle initial={theme} />
         <form action={logout}>
           <button className="press flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-[15px] font-medium text-bad-ink hover:bg-bad/12">
@@ -176,7 +182,7 @@ function TopBar({ me, theme, onSearch, unread, onSeen, workOn }: { me: Me; theme
   );
 }
 
-function BottomNav({ role, badges }: { role: Me["role"]; badges: Badges }) {
+function BottomNav({ role, badges, telegram }: { role: Me["role"]; badges: Badges; telegram: string | null }) {
   // No celular o Perfil fica na foto da barra de cima: sobra espaço para as outras abas.
   const nav = useNav(role).filter((n) => n.href !== "/settings");
   return (
@@ -195,6 +201,12 @@ function BottomNav({ role, badges }: { role: Me["role"]; badges: Badges }) {
           <span className="max-w-full truncate px-0.5">{label}</span>
         </Link>
       ))}
+      {telegram && (
+        <a href={telegram} target="_blank" rel="noreferrer" className="press flex h-[58px] min-w-[54px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#229ED9]">
+          <Send className="size-6" aria-hidden />
+          <span className="max-w-full truncate px-0.5">Telegram</span>
+        </a>
+      )}
     </nav>
   );
 }
@@ -427,7 +439,7 @@ export function Shell({
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-on-accent">
         Pular para o conteúdo
       </a>
-      <Sidebar me={me} theme={theme} badges={badges} />
+      <Sidebar me={me} theme={theme} badges={badges} telegram={work.telegram} />
       <div className="lg:pl-[264px]">
         {demo && (
           <p className="bg-warn/15 px-4 py-2 text-center text-[13px] font-medium text-warn-ink">
@@ -441,7 +453,7 @@ export function Shell({
           {children}
         </main>
       </div>
-      <BottomNav role={me.role} badges={badges} />
+      <BottomNav role={me.role} badges={badges} telegram={work.telegram} />
       <Toasts items={toasts} onClose={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
       {isAdmin && spot && <Spotlight onClose={() => setSpot(false)} />}
     </>

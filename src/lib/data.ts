@@ -730,13 +730,19 @@ export async function pdfList() {
 /* ───────────── A luz: PDF ON / PDF OFF ───────────── */
 
 /** on = todo mundo pode trabalhar. by/s = quem mexeu por último e há quantos segundos (null = nunca mexeram). */
-export type WorkState = { on: boolean; by: string | null; s: number | null };
+export type WorkState = { on: boolean; by: string | null; s: number | null; /** Link do grupo do Telegram (settings.telegram_url), se houver. */ telegram: string | null };
 
 export async function workState(): Promise<WorkState> {
-  const rows = await q<{ key: string; value: string }>("select key, value from settings where key in ('work_on', 'work_by', 'work_at')");
+  const rows = await q<{ key: string; value: string }>("select key, value from settings where key in ('work_on', 'work_by', 'work_at', 'telegram_url')");
   const m = new Map(rows.map((r) => [r.key, r.value]));
   const at = Date.parse(m.get("work_at") ?? "");
-  return { on: m.get("work_on") === "1", by: m.get("work_by") ?? null, s: Number.isFinite(at) ? Math.max(0, Math.round((Date.now() - at) / 1000)) : null };
+  const tg = m.get("telegram_url") ?? "";
+  return {
+    on: m.get("work_on") === "1",
+    by: m.get("work_by") ?? null,
+    s: Number.isFinite(at) ? Math.max(0, Math.round((Date.now() - at) / 1000)) : null,
+    telegram: /^https:\/\/t\.me\/[\w+\/-]+$/.test(tg) ? tg : null,
+  };
 }
 
 /* ───────────── figurinhas do chat ───────────── */
