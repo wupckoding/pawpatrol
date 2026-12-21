@@ -81,6 +81,34 @@ const EMOJIS = "😀 😂 🤣 😊 😍 😘 😎 🤔 😅 😭 😡 🥳 😴
 /** Mensagem só de emojis (até 3): aparece grande, sem balão. */
 const bigEmoji = (t: string | null) => !!t && t.length <= 16 && /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f|\s)+$/u.test(t) && (t.match(/\p{Extended_Pictographic}/gu)?.length ?? 9) <= 3;
 
+const URL_RE = /((?:https?:\/\/|www\.)[^\s<>"']+)/gi;
+
+/** Texto da mensagem com os links clicáveis (abrem em outra aba). Só http e https viram link. */
+function linkify(text: string) {
+  return text.split(URL_RE).map((part, i) => {
+    if (i % 2 === 0) return part;
+    // Pontuação no fim da frase não faz parte do endereço.
+    const tail = /[.,;:!?)\]]+$/.exec(part)?.[0] ?? "";
+    const shown = tail ? part.slice(0, -tail.length) : part;
+    const href = /^https?:\/\//i.test(shown) ? shown : `https://${shown}`;
+    let ok = false;
+    try {
+      ok = /^https?:$/.test(new URL(href).protocol);
+    } catch {
+      /* não é um endereço válido: fica como texto */
+    }
+    if (!ok) return part;
+    return (
+      <span key={i}>
+        <a href={href} target="_blank" rel="noopener noreferrer" className="break-all font-medium underline underline-offset-2 hover:opacity-80">
+          {shown}
+        </a>
+        {tail}
+      </span>
+    );
+  });
+}
+
 type Recorder = { rec: MediaRecorder; cancel: boolean; tick: ReturnType<typeof setInterval> };
 
 /** Conversas: lista de pessoas de um lado, mensagens do outro. Atualiza sozinho a cada 3 segundos. */
@@ -458,7 +486,7 @@ export function ChatBoard({ initialPeers, initialPeer }: { initialPeers: ChatPee
                           ) : m.kind === "audio" ? (
                             <audio controls preload="metadata" src={src} className="h-11 w-64 max-w-full" />
                           ) : (
-                            <p className={cx("whitespace-pre-wrap break-words rounded-[20px] px-3.5 py-2 text-[15px] leading-snug", m.mine ? "bg-accent text-on-accent" : "bg-fill-2")}>{m.body}</p>
+                            <p className={cx("whitespace-pre-wrap break-words rounded-[20px] px-3.5 py-2 text-[15px] leading-snug", m.mine ? "bg-accent text-on-accent" : "bg-fill-2")}>{linkify(m.body ?? "")}</p>
                           )}
                           <span className="mt-0.5 flex items-center gap-1 px-1 text-[11px] tabular-nums text-ink-3">
                             {m.mine && !m.deleted && (
