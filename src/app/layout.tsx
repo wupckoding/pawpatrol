@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
-import { PointerGlow } from "@/components/fx";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,8 +12,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f4f5fb" },
-    { media: "(prefers-color-scheme: dark)", color: "#0c0d13" },
+    { media: "(prefers-color-scheme: light)", color: "#f2f2f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
   ],
 };
 
@@ -24,11 +23,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="pt-BR" data-theme={theme} className={`${GeistSans.variable} ${GeistMono.variable} antialiased`}>
       <body>
-        <div className="backdrop" aria-hidden>
-          <div className="grid-fx" />
-          <div className="scan-fx" />
-        </div>
-        <PointerGlow />
+        <div className="backdrop" aria-hidden />
         {children}
       </body>
     </html>

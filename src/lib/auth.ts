@@ -3,7 +3,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createHash, randomBytes } from "node:crypto";
-import { q } from "./db";
+import { AVATAR, q } from "./db";
 
 export const COOKIE = "pp_session";
 const SESSION_DAYS = 14;
@@ -14,6 +14,8 @@ export type User = {
   username: string;
   role: "admin" | "member";
   color: string;
+  avatar: string | null;
+  bio: string | null;
   must_change_password: boolean;
 };
 
@@ -54,7 +56,7 @@ export const getUser = cache(async (): Promise<User | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   const rows = await q<User>(
-    `select u.id, u.name, u.username, u.role, u.color, u.must_change_password
+    `select u.id, u.name, u.username, u.role, u.color, u.bio, ${AVATAR("u")} avatar, u.must_change_password
        from sessions s join users u on u.id = s.user_id
       where s.token_hash = $1 and s.expires_at > now() and u.active`,
     [sha256(token)],

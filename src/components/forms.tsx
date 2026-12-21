@@ -1,12 +1,14 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Check, Copy, Eye, EyeOff, KeyRound, LoaderCircle, Pencil, RotateCcw, Send, ShieldCheck, Trash2, Upload, UserPlus, X } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, ImageOff, KeyRound, LoaderCircle, Pencil, RotateCcw, Send, ShieldCheck, Trash2, Upload, UserPlus, X } from "lucide-react";
 import {
   changePassword,
   createApiKey,
   createUser,
   deleteLink,
+  deleteLinks,
+  removeAvatar,
   importLinks,
   login,
   passLinks,
@@ -22,6 +24,7 @@ import {
   type FormState,
 } from "@/lib/actions";
 import { copyText, cx } from "./ui";
+import { ConfirmButton } from "./dialog";
 
 /* ───────────── Peças comuns ───────────── */
 
@@ -29,7 +32,7 @@ import { copyText, cx } from "./ui";
  * Envia o formulário para uma ação do servidor sem apagar o que foi digitado.
  * Se der certo, `onOk` recebe o formulário (para limpar os campos, por exemplo).
  */
-function useForm(action: (prev: FormState, fd: FormData) => Promise<FormState>, onOk?: (form: HTMLFormElement) => void) {
+export function useForm(action: (prev: FormState, fd: FormData) => Promise<FormState>, onOk?: (form: HTMLFormElement) => void) {
   const [state, setState] = useState<FormState>(null);
   const [pending, start] = useTransition();
   const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -45,12 +48,12 @@ function useForm(action: (prev: FormState, fd: FormData) => Promise<FormState>, 
   return [state, onSubmit, pending] as const;
 }
 
-function Feedback({ state }: { state: FormState }) {
+export function Feedback({ state }: { state: FormState }) {
   if (!state) return null;
   return (
     <div role={state.error ? "alert" : "status"} className="space-y-2">
-      {state.error && <p className="shake rounded-xl bg-bad/12 px-3 py-2.5 text-[13px] font-medium text-bad-ink">{state.error}</p>}
-      {state.ok && <p className="pop rounded-xl bg-ok/12 px-3 py-2.5 text-[13px] font-medium text-ok-ink">{state.ok}</p>}
+      {state.error && <p className="shake rounded-xl bg-bad/14 px-3.5 py-2.5 text-[14px] font-medium text-bad-ink">{state.error}</p>}
+      {state.ok && <p className="pop rounded-xl bg-ok/14 px-3.5 py-2.5 text-[14px] font-medium text-ok-ink">{state.ok}</p>}
       {state.secret && <Secret value={state.secret} />}
     </div>
   );
@@ -60,7 +63,7 @@ function Feedback({ state }: { state: FormState }) {
 export function Secret({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="pop flex items-center gap-2 rounded-xl border border-warn/50 bg-warn/12 p-2">
+    <div className="pop flex items-center gap-2 rounded-xl bg-warn/14 p-2">
       <code className="min-w-0 flex-1 select-all break-all px-1 font-mono text-[13px] font-medium text-warn-ink">{value}</code>
       <button
         type="button"
@@ -78,7 +81,7 @@ export function Secret({ value }: { value: string }) {
   );
 }
 
-function Submit({ pending, children, className }: { pending: boolean; children: React.ReactNode; className?: string }) {
+export function Submit({ pending, children, className }: { pending: boolean; children: React.ReactNode; className?: string }) {
   return (
     <button className={cx("btn btn-primary", className)} disabled={pending}>
       {pending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
@@ -105,7 +108,7 @@ function PasswordField({ name, label, autoComplete, hint }: { name: string; labe
           {show ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
         </button>
       </div>
-      {hint && <p className="mt-1.5 text-xs text-ink-3">{hint}</p>}
+      {hint && <p className="mt-1.5 text-[13px] leading-snug text-ink-3">{hint}</p>}
     </div>
   );
 }
@@ -172,7 +175,7 @@ export function CreateUserForm({ leaders, own }: { leaders?: { id: string; name:
           className="field"
           placeholder="maria.souza"
         />
-        <p className="mt-1.5 text-xs text-ink-3">De 3 a 32 letras ou números, sem espaços.</p>
+        <p className="mt-1.5 text-[13px] leading-snug text-ink-3">De 3 a 32 letras ou números, sem espaços.</p>
       </div>
       {!own && (
         <div>
@@ -209,34 +212,53 @@ export function CreateUserForm({ leaders, own }: { leaders?: { id: string; name:
   );
 }
 
-export function UserActions({ id, active, self, leader }: { id: string; active: boolean; self: boolean; leader?: boolean }) {
+export function UserActions({ id, active, self, leader, photo }: { id: string; active: boolean; self: boolean; leader?: boolean; photo?: boolean }) {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<FormState>(null);
-  if (self) return <p className="text-xs text-ink-3">Esta é a sua conta. Troque a senha em Ajustes.</p>;
+  if (self) return <p className="text-[13px] text-ink-3">Esta é a sua conta. Mude foto, nome e senha em Perfil.</p>;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        <button
+        <ConfirmButton
           className="btn h-10 px-3 text-[13px]"
           disabled={pending}
-          onClick={() => {
-            if (!confirm("Gerar nova senha provisória? As sessões abertas dessa pessoa serão encerradas.")) return;
-            start(async () => setResult(await resetPassword(id)));
-          }}
+          title="Gerar nova senha?"
+          message="A pessoa recebe uma senha provisória e as sessões abertas dela são encerradas."
+          confirmLabel="Gerar"
+          onConfirm={async () => setResult(await resetPassword(id))}
         >
           <KeyRound className="size-4" aria-hidden /> Nova senha
-        </button>
-        {!leader && (
-          <button
-            className={cx("btn h-10 px-3 text-[13px]", active && "btn-danger")}
+        </ConfirmButton>
+        {!leader && active && (
+          <ConfirmButton
+            className="btn btn-danger h-10 px-3 text-[13px]"
             disabled={pending}
-            onClick={() => {
-              if (active && !confirm("Desativar esta conta? A pessoa perde o acesso na hora (os dados ficam guardados).")) return;
-              start(() => setActive(id, !active));
-            }}
+            title="Desativar esta conta?"
+            message="A pessoa perde o acesso na hora. Os dados dela ficam guardados."
+            confirmLabel="Desativar"
+            danger
+            onConfirm={() => setActive(id, false)}
           >
-            {active ? "Desativar" : "Reativar"}
+            Desativar
+          </ConfirmButton>
+        )}
+        {!leader && !active && (
+          <button className="btn h-10 px-3 text-[13px]" disabled={pending} onClick={() => start(() => setActive(id, true))}>
+            Reativar
           </button>
+        )}
+        {!leader && photo && (
+          <ConfirmButton
+            className="btn h-10 px-3 text-[13px]"
+            disabled={pending}
+            title="Remover a foto desta pessoa?"
+            message="O perfil volta a mostrar as iniciais. Ela pode enviar outra foto depois."
+            confirmLabel="Remover"
+            danger
+            onConfirm={async () => setResult(await removeAvatar(id))}
+          >
+            <ImageOff className="size-4" aria-hidden /> Remover foto
+          </ConfirmButton>
         )}
       </div>
       {result?.error && <p className="text-xs font-medium text-bad-ink">{result.error}</p>}
@@ -259,21 +281,21 @@ export function GroupEditor({ id, name, total }: { id: string; name: string; tot
   if (!editing) {
     return (
       <div className="flex shrink-0 gap-1">
-        <button className="grid size-10 cursor-pointer place-content-center rounded-xl text-ink-2 hover:bg-fill-2 hover:text-ink" aria-label={`Renomear grupo ${name}`} title="Renomear" onClick={() => setEditing(true)}>
+        <button className="press grid size-10 cursor-pointer place-content-center rounded-full text-ink-2 hover:bg-fill-2 hover:text-ink" aria-label={`Renomear grupo ${name}`} title="Renomear" onClick={() => setEditing(true)}>
           <Pencil className="size-4" aria-hidden />
         </button>
-        <button
-          className="grid size-10 cursor-pointer place-content-center rounded-xl text-ink-2 hover:bg-bad/12 hover:text-bad-ink disabled:opacity-40"
+        <ConfirmButton
+          className="press grid size-10 cursor-pointer place-content-center rounded-full text-ink-2 hover:bg-bad/12 hover:text-bad-ink disabled:opacity-40"
           aria-label={`Excluir grupo ${name}`}
-          title="Excluir grupo"
           disabled={pending}
-          onClick={() =>
-            confirm(`Excluir o grupo "${name}" e os ${total} links dele? Isso não pode ser desfeito.`) &&
-            start(async () => setError((await saveGroup(id, ""))?.error ?? null))
-          }
+          title={`Excluir o grupo “${name}”?`}
+          message={`Os ${total} links dele são excluídos junto. Isso não pode ser desfeito.`}
+          confirmLabel="Excluir"
+          danger
+          onConfirm={async () => setError((await saveGroup(id, ""))?.error ?? null)}
         >
           <Trash2 className="size-4" aria-hidden />
-        </button>
+        </ConfirmButton>
         {error && <span className="self-center text-xs text-bad-ink">{error}</span>}
       </div>
     );
@@ -340,7 +362,7 @@ export function ImportForm({ users, groups }: { users: { id: string; name: strin
               <option key={g.name} value={g.name} />
             ))}
         </datalist>
-        <p className="mt-1.5 text-xs text-ink-3">Use um grupo que já existe ou digite um nome novo.</p>
+        <p className="mt-1.5 text-[13px] leading-snug text-ink-3">Use um grupo que já existe ou digite um nome novo.</p>
       </div>
       <div>
         <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -373,7 +395,7 @@ export function ImportForm({ users, groups }: { users: { id: string; name: strin
           placeholder={"https://exemplo.com/pagina\nNome do link | https://exemplo.com/outra"}
           spellCheck={false}
         />
-        <p className="mt-1.5 text-xs text-ink-3">Links repetidos são ignorados. Para dar um nome: Nome | endereço.</p>
+        <p className="mt-1.5 text-[13px] leading-snug text-ink-3">Links repetidos são ignorados. Para dar um nome: Nome | endereço.</p>
       </div>
       <Feedback state={state} />
       <Submit pending={pending} className="w-full">
@@ -386,31 +408,34 @@ export function ImportForm({ users, groups }: { users: { id: string; name: strin
 export function DeleteLinkButton({ id }: { id: string }) {
   const [pending, start] = useTransition();
   return (
-    <button
-      className="grid size-10 cursor-pointer place-content-center rounded-xl text-ink-3 transition-colors hover:bg-bad/12 hover:text-bad-ink disabled:opacity-40"
+    <ConfirmButton
+      className="press grid size-10 shrink-0 cursor-pointer place-content-center rounded-full text-ink-3 hover:bg-bad/12 hover:text-bad-ink disabled:opacity-40"
       aria-label="Excluir link"
-      title="Excluir link"
       disabled={pending}
-      onClick={() => confirm("Excluir este link? As verificações já feitas continuam contando no histórico.") && start(() => deleteLink(id))}
+      title="Excluir este link?"
+      message="As verificações já feitas continuam contando no histórico."
+      confirmLabel="Excluir"
+      danger
+      onConfirm={() => new Promise<void>((done) => start(async () => (await deleteLink(id), done())))}
     >
       <Trash2 className="size-4" aria-hidden />
-    </button>
+    </ConfirmButton>
   );
 }
 
 export function ResetRoundButton({ owner, label }: { owner: string | null; label: string }) {
   const [pending, start] = useTransition();
   return (
-    <button
+    <ConfirmButton
       className="btn"
       disabled={pending}
-      onClick={() =>
-        confirm(`Iniciar nova rodada para ${label}?\n\nTodos os links voltam para "pendente" e as observações são apagadas. O histórico de verificações é mantido.`) &&
-        start(() => resetRound(owner))
-      }
+      title={`Nova rodada para ${label}?`}
+      message="Todos os links voltam para “pendente” e as observações são apagadas. O histórico de verificações é mantido."
+      confirmLabel="Iniciar"
+      onConfirm={() => new Promise<void>((done) => start(async () => (await resetRound(owner), done())))}
     >
       <RotateCcw className={cx("size-4", pending && "animate-spin")} aria-hidden /> Nova rodada
-    </button>
+    </ConfirmButton>
   );
 }
 
@@ -433,13 +458,17 @@ export function ApiKeyForm() {
 export function RevokeKeyButton({ id }: { id: string }) {
   const [pending, start] = useTransition();
   return (
-    <button
+    <ConfirmButton
       className="btn btn-danger h-10 px-3 text-[13px]"
       disabled={pending}
-      onClick={() => confirm("Revogar esta chave? Quem usa ela perde o acesso na hora.") && start(() => revokeApiKey(id))}
+      title="Revogar esta chave?"
+      message="Quem usa ela perde o acesso na hora."
+      confirmLabel="Revogar"
+      danger
+      onConfirm={() => new Promise<void>((done) => start(async () => (await revokeApiKey(id), done())))}
     >
       Revogar
-    </button>
+    </ConfirmButton>
   );
 }
 
@@ -464,7 +493,7 @@ export function StockForm({ batches }: { batches: string[] }) {
             <option key={b} value={b} />
           ))}
         </datalist>
-        <p className="mt-1.5 text-xs text-ink-3">O nome do lote vira o nome do grupo de quem receber os links.</p>
+        <p className="mt-1.5 text-[13px] leading-snug text-ink-3">O nome do lote vira o nome do grupo de quem receber os links.</p>
       </div>
       <div>
         <label htmlFor="expected" className="label">
@@ -475,7 +504,7 @@ export function StockForm({ batches }: { batches: string[] }) {
           <option value="ok">Iscas: eu sei que FUNCIONAM</option>
           <option value="broken">Iscas: eu sei que estão QUEBRADOS</option>
         </select>
-        <p className="mt-1.5 text-xs text-ink-3">Iscas testam a equipe: quem marcar diferente da resposta certa aparece na Auditoria. O funcionário não sabe quais são.</p>
+        <p className="mt-1.5 text-[13px] leading-snug text-ink-3">Iscas testam a equipe: quem marcar diferente da resposta certa aparece na Auditoria. O funcionário não sabe quais são.</p>
       </div>
       <div>
         <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -562,10 +591,10 @@ export function PassForm({ people, sources, sourceLabel, askGroup }: { people: {
           Quantidade
         </label>
         <div className="flex items-center gap-3">
-          <input id="pass-qty" name="qty" type="number" min={1} max={Math.max(1, available)} disabled={all} required={!all} className="field !w-28 disabled:opacity-50" placeholder="50" />
-          <label className="flex h-[42px] cursor-pointer items-center gap-2 text-sm text-ink-2">
-            <input type="checkbox" name="all" checked={all} onChange={(e) => setAll(e.target.checked)} className="size-4 accent-[var(--accent)]" />
-            Todos ({available})
+          <input id="pass-qty" name="qty" type="number" min={1} max={Math.max(1, available)} disabled={all} required={!all} className="field !w-28 disabled:opacity-40" placeholder="50" />
+          <label className="ml-auto flex cursor-pointer items-center gap-2.5 text-[15px]">
+            Todos <span className="tabular-nums text-ink-3">({available})</span>
+            <input type="checkbox" name="all" checked={all} onChange={(e) => setAll(e.target.checked)} className="switch" />
           </label>
         </div>
       </div>
@@ -590,9 +619,9 @@ export function PassOne({ id, people }: { id: string; people: { id: string; name
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   return (
-    <span className="inline-flex flex-col items-end gap-1">
+    <span className="inline-flex flex-col items-end gap-1 max-sm:w-full">
       <select
-        className="field !h-10 !w-40 !text-[13px]"
+        className="field !h-10 !w-40 !text-[13px] max-sm:!w-full"
         aria-label="Passar este link para"
         value=""
         disabled={pending}
@@ -627,14 +656,14 @@ export function RulesForm({ rules }: { rules: { proofBroken: boolean; proofPct: 
           <input id="proof_pct" name="proof_pct" type="number" min={0} max={100} defaultValue={rules.proofPct} required className="field !w-24" />
           <span className="text-sm text-ink-2">% dos links (sorteio)</span>
         </div>
-        <p className="mt-1.5 text-xs text-ink-3">A pessoa só descobre que precisa do print na hora de marcar.</p>
+        <p className="mt-1.5 text-[13px] leading-snug text-ink-3">A pessoa só descobre que precisa do print na hora de marcar.</p>
       </div>
-      <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-        <input type="checkbox" name="proof_broken" defaultChecked={rules.proofBroken} className="mt-0.5 size-4 accent-[var(--accent)]" />
-        <span>
-          Exigir print de todo link marcado como quebrado
-          <span className="block text-xs text-ink-3">Evita marcar “quebrado” sem abrir.</span>
+      <label className="flex cursor-pointer items-center gap-4 rounded-2xl bg-fill px-4 py-3.5">
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-medium">Print em todo link quebrado</span>
+          <span className="block text-[13px] leading-snug text-ink-3">Evita marcar “quebrado” sem abrir.</span>
         </span>
+        <input type="checkbox" name="proof_broken" defaultChecked={rules.proofBroken} className="switch" />
       </label>
       <div>
         <label htmlFor="min_seconds" className="label">
@@ -660,13 +689,43 @@ export function ReviewButtons({ id }: { id: string }) {
       <button className="btn btn-ok h-10 flex-1" disabled={pending} onClick={() => start(() => reviewProof(id, "approved"))}>
         <Check className="size-4" strokeWidth={2.5} aria-hidden /> Aprovar
       </button>
-      <button
+      <ConfirmButton
         className="btn btn-bad h-10 flex-1"
         disabled={pending}
-        onClick={() => confirm("Recusar este print? O link volta para pendente e a pessoa precisa verificar de novo.") && start(() => reviewProof(id, "rejected"))}
+        title="Recusar este print?"
+        message="O link volta para pendente e a pessoa precisa verificar de novo."
+        confirmLabel="Recusar"
+        danger
+        onConfirm={() => new Promise<void>((done) => start(async () => (await reviewProof(id, "rejected"), done())))}
       >
         <X className="size-4" aria-hidden /> Recusar
-      </button>
+      </ConfirmButton>
     </div>
+  );
+}
+
+/* ───────────── Excluir muitos links de uma vez ───────────── */
+
+type Scope = Parameters<typeof deleteLinks>[0];
+
+/** Exclui todos os links de um recorte (estoque, lote ou o filtro da tela). Pede para digitar EXCLUIR. */
+export function BulkDeleteButton({ scope, count, what }: { scope: Scope; count: number; what: string }) {
+  const [result, setResult] = useState<FormState>(null);
+  if (count === 0) return null;
+  return (
+    <>
+      <ConfirmButton
+        className="btn btn-danger"
+        title={`Excluir ${count} link${count === 1 ? "" : "s"}?`}
+        message={`Você vai excluir ${what}. Isso não pode ser desfeito; as verificações já feitas continuam no histórico.`}
+        confirmLabel="Excluir tudo"
+        danger
+        typed="EXCLUIR"
+        onConfirm={async () => setResult(await deleteLinks(scope))}
+      >
+        <Trash2 className="size-4" aria-hidden /> Excluir {count === 1 ? "o link" : `os ${count}`}
+      </ConfirmButton>
+      {result?.error && <span role="alert" className="text-[13px] font-medium text-bad-ink">{result.error}</span>}
+    </>
   );
 }

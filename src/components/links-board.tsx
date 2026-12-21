@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Check, ClipboardPaste, Copy, ExternalLink, Folder, Inbox, LoaderCircle, MessageSquareText, PartyPopper, TriangleAlert, Undo2, X } from "lucide-react";
+import { Camera, Check, ClipboardPaste, Copy, ExternalLink, Folder, Inbox, LoaderCircle, MessageSquareText, PartyPopper, Search, TriangleAlert, Undo2, X } from "lucide-react";
 import { markLink, openLink } from "@/lib/actions";
 import type { LinkRow, Status } from "@/lib/data";
 import { ago, host } from "@/lib/format";
@@ -41,6 +41,7 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
   const [kept, setKept] = useState<Set<string>>(new Set());
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
+  const [query, setQuery] = useState("");
   // Prova de trabalho: links já copiados/abertos, aviso de erro e pedido de print.
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [copied, setCopied] = useState<string | null>(null);
@@ -92,7 +93,10 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
     return [...m.values()];
   }, [list]);
 
-  const inGroup = list.filter((l) => group === "all" || l.group_id === group);
+  const needle = query.trim().toLowerCase();
+  const inGroup = list.filter(
+    (l) => (group === "all" || l.group_id === group) && (!needle || l.url.toLowerCase().includes(needle) || (l.title ?? "").toLowerCase().includes(needle) || (l.note ?? "").toLowerCase().includes(needle)),
+  );
   const matching = inGroup.filter((l) => filter === "all" || l.status === filter || kept.has(l.id));
   const shown = matching.slice(0, limit);
   const count = (k: Status | "all") => (k === "all" ? inGroup.length : inGroup.filter((l) => l.status === k).length);
@@ -106,7 +110,7 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
     <div className="grid grid-cols-[minmax(0,1fr)] md:grid-cols-[250px_minmax(0,1fr)]">
       {/* Grupos */}
       <aside className="scroll-thin flex gap-2 overflow-x-auto border-b border-line bg-sunken p-3 md:block md:space-y-1.5 md:border-b-0 md:border-r">
-        <p className="hidden px-2 pb-1 pt-1 text-xs font-semibold uppercase tracking-wider text-ink-3 md:block">Grupos</p>
+        <p className="hidden px-2 pb-1 pt-1 text-[13px] font-semibold uppercase tracking-wide text-ink-3 md:block">Grupos</p>
         {[{ id: "all", name: "Todos os grupos", ...totals }, ...groups].map((g) => {
           const on = group === g.id;
           return (
@@ -115,14 +119,14 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
               onClick={() => view(g.id, filter)}
               aria-pressed={on}
               className={cx(
-                "min-w-44 shrink-0 cursor-pointer rounded-2xl border p-3 text-left transition-all md:w-full md:min-w-0",
-                on ? "border-accent bg-surface shadow-[0_6px_18px_-10px_var(--accent)]" : "border-transparent hover:bg-fill-2",
+                "press min-w-44 shrink-0 cursor-pointer rounded-2xl p-3 text-left md:w-full md:min-w-0",
+                on ? "bg-accent text-on-accent" : "hover:bg-fill-2",
               )}
             >
               <span className="flex items-center gap-2 text-sm font-medium">
-                <Folder className={cx("size-4 shrink-0", on ? "text-accent" : "text-ink-3")} aria-hidden />
+                <Folder className={cx("size-4 shrink-0", on ? "text-on-accent" : "text-accent")} aria-hidden />
                 <span className="truncate">{g.name}</span>
-                <span className="ml-auto text-xs tabular-nums text-ink-2">
+                <span className={cx("ml-auto text-xs tabular-nums", on ? "text-on-accent/80" : "text-ink-2")}>
                   {g.ok + g.broken}/{g.total}
                 </span>
               </span>
@@ -136,32 +140,40 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
 
       <div className="min-w-0">
         {/* Filtros */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-line p-3" role="group" aria-label="Filtrar por situação">
-          {FILTERS.map((f) => (
-            <button
-              key={f.key}
-              aria-pressed={filter === f.key}
-              onClick={() => view(group, f.key)}
-              className={cx(
-                "h-11 cursor-pointer rounded-xl px-3.5 text-sm font-medium transition-colors sm:h-10",
-                filter === f.key ? "bg-accent text-on-accent" : "text-ink-2 hover:bg-fill-2",
-              )}
-            >
-              {f.label} <span className={cx("ml-1 tabular-nums", filter === f.key ? "text-on-accent/80" : "text-ink-3")}>{count(f.key)}</span>
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+          <div className="seg" role="group" aria-label="Filtrar por situação">
+            {FILTERS.map((f) => (
+              <button key={f.key} aria-pressed={filter === f.key} onClick={() => view(group, f.key)}>
+                {f.label} <span className="tabular-nums opacity-60">{count(f.key)}</span>
+              </button>
+            ))}
+          </div>
+          <div className="relative min-w-44 flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setLimit(PAGE);
+              }}
+              className="field !h-10 !pl-10"
+              placeholder="Buscar nos meus links"
+              aria-label="Buscar nos meus links"
+            />
+          </div>
         </div>
 
         {shown.length === 0 ? (
-          filter === "pending" ? (
+          filter === "pending" && !needle ? (
             <Empty icon={<PartyPopper className="size-6" />} title="Tudo verificado!" hint={group === "all" ? "Você não tem links pendentes." : "Não há links pendentes neste grupo."} />
           ) : (
-            <Empty icon={<Inbox className="size-6" />} title="Nada neste filtro" />
+            <Empty icon={<Inbox className="size-6" />} title={needle ? "Nenhum link com esse texto" : "Nada neste filtro"} />
           )
         ) : (
           <ul className="divide-y divide-line">
             {shown.map((l, i) => (
-              <li key={l.id} className="row-in px-4 py-3 transition-colors hover:bg-fill" style={{ "--i": Math.min(i, 14) } as React.CSSProperties}>
+              <li key={l.id} className="row-in px-4 py-3.5" style={{ "--i": Math.min(i, 14) } as React.CSSProperties}>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
                   <span
                     key={l.status}
@@ -169,7 +181,7 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
                       "grid size-9 shrink-0 place-content-center rounded-full",
                       l.status === "ok" && "stamp bg-ok/15 text-ok-ink",
                       l.status === "broken" && "stamp bg-bad/15 text-bad-ink",
-                      l.status === "pending" && "border-2 border-dashed border-line-2",
+                      l.status === "pending" && "border-2 border-line-2",
                     )}
                     aria-hidden
                   >
@@ -183,12 +195,12 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
                     </span>
                     <span className="block break-all font-mono text-xs text-ink-2 group-hover:text-accent-ink">{l.url}</span>
                   </a>
-                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:[&>.btn]:min-w-0 max-sm:[&>.btn]:flex-1 max-sm:[&>.btn]:px-1.5 max-sm:[&>.btn]:text-[13px]">
                     {l.status === "pending" ? (
                       <>
                         {team.length > 0 && <PassOne id={l.id} people={team} />}
                         <button
-                          className={cx("btn h-11 sm:h-10", opened.has(l.id) && "border-accent text-accent-ink")}
+                          className={cx("btn h-11 sm:h-10", opened.has(l.id) && "!bg-accent-soft text-accent-ink")}
                           title="Copiar o link para abrir no seu navegador"
                           onClick={async () => {
                             await copyText(l.url);
@@ -228,11 +240,11 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
                 </div>
 
                 {err?.id === l.id && (
-                  <p role="alert" className="shake ml-12 mt-2 rounded-lg bg-bad/12 px-2.5 py-1.5 text-[13px] font-medium text-bad-ink">
+                  <p role="alert" className="shake ml-12 mt-2 rounded-xl bg-bad/14 px-3 py-2 text-[13px] font-medium text-bad-ink">
                     {err.msg}
                   </p>
                 )}
-                {l.note && noteFor !== l.id && <p className="ml-12 mt-2 rounded-lg bg-warn/12 px-2.5 py-1.5 text-[13px] text-warn-ink">Obs.: {l.note}</p>}
+                {l.note && noteFor !== l.id && <p className="ml-12 mt-2 rounded-xl bg-warn/14 px-3 py-2 text-[13px] text-warn-ink">Obs.: {l.note}</p>}
 
                 {noteFor === l.id && l.status !== "pending" && (
                   <form
@@ -254,8 +266,8 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
                     )}
                     <div className="flex gap-2">
                       <input name="note" defaultValue={l.note ?? ""} maxLength={500} autoFocus className="field" placeholder={l.status === "broken" ? "O que aconteceu? (opcional)" : "Observação (opcional)"} aria-label="Observação" />
-                      <button className="btn btn-primary h-[42px]">Salvar</button>
-                      <button type="button" className="btn h-[42px]" onClick={() => setNoteFor(null)}>
+                      <button className="btn btn-primary h-11">Salvar</button>
+                      <button type="button" className="btn h-11" onClick={() => setNoteFor(null)}>
                         Fechar
                       </button>
                     </div>
@@ -351,10 +363,10 @@ function ProofDialog({ url, status, onClose, onSend }: { url: string; status: St
 
   // Vai direto para o <body>: dentro do cartão, a animação de entrada prenderia o diálogo ali.
   return createPortal(
-    <div className="fade fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal aria-label="Enviar print de prova" className="card-pop pop beam w-full max-w-lg rounded-3xl p-6">
+    <div className="fade fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/55 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal aria-label="Enviar print de prova" className="card-pop sheet w-full max-w-lg rounded-t-[28px] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:rounded-[28px]">
         <div className="flex items-start gap-3">
-          <span className="grid size-11 shrink-0 place-content-center rounded-2xl bg-accent-soft text-accent-ink">
+          <span className="grid size-11 shrink-0 place-content-center rounded-[13px] bg-accent text-white">
             <Camera className="size-5" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
@@ -363,7 +375,7 @@ function ProofDialog({ url, status, onClose, onSend }: { url: string; status: St
               Tire um print da página aberta no seu navegador mostrando que {status === "ok" ? "ela funciona" : "ela está quebrada"}, e cole aqui.
             </p>
           </div>
-          <button onClick={onClose} aria-label="Fechar" className="grid size-10 shrink-0 cursor-pointer place-content-center rounded-xl text-ink-2 hover:bg-fill-2">
+          <button onClick={onClose} aria-label="Fechar" className="press grid size-9 shrink-0 cursor-pointer place-content-center rounded-full bg-fill-2 text-ink-2 hover:text-ink">
             <X className="size-5" aria-hidden />
           </button>
         </div>
@@ -372,7 +384,7 @@ function ProofDialog({ url, status, onClose, onSend }: { url: string; status: St
         <button
           type="button"
           onClick={() => file.current?.click()}
-          className="mt-4 grid min-h-44 w-full cursor-pointer place-content-center gap-2 overflow-hidden rounded-2xl border-2 border-dashed border-line-2 bg-sunken p-3 text-center text-sm text-ink-2 transition-colors hover:border-accent"
+          className="mt-4 grid min-h-44 w-full cursor-pointer place-content-center gap-2 overflow-hidden rounded-2xl border-2 border-dashed border-line-2 bg-fill p-3 text-center text-sm text-ink-2 transition-colors hover:border-accent"
         >
           {image ? (
             // eslint-disable-next-line @next/next/no-img-element -- prévia local de um data URL
@@ -392,7 +404,7 @@ function ProofDialog({ url, status, onClose, onSend }: { url: string; status: St
 
         <div className="mt-5 flex gap-2">
           <button
-            className="btn btn-primary h-11 flex-1"
+            className="btn btn-primary h-12 flex-1"
             disabled={!image || busy}
             onClick={() => {
               setBusy(true);
@@ -402,7 +414,7 @@ function ProofDialog({ url, status, onClose, onSend }: { url: string; status: St
             {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
             Enviar print e marcar
           </button>
-          <button className="btn h-11" onClick={onClose}>
+          <button className="btn h-12" onClick={onClose}>
             Cancelar
           </button>
         </div>

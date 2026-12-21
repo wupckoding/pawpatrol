@@ -27,10 +27,11 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
         <ArrowLeft className="size-4" aria-hidden /> Equipe
       </Link>
 
-      <header className="card rise mb-4 flex flex-wrap items-center gap-4 rounded-3xl p-5 sm:mb-5">
-        <Avatar name={p.name} color={p.color} size={60} online={p.active ? p.online : undefined} />
+      <header className="card rise mb-4 flex flex-wrap items-center gap-4 rounded-[22px] p-5 sm:mb-5">
+        <Avatar name={p.name} color={p.color} src={p.avatar} size={72} online={p.active ? p.online : undefined} />
         <div className="min-w-0 flex-1 basis-48">
-          <h1 className="truncate text-2xl font-semibold tracking-tight">{p.name}</h1>
+          <h1 className="truncate text-[28px] font-bold tracking-[-0.025em]">{p.name}</h1>
+          {p.bio && <p className="text-[15px] text-ink-2">{p.bio}</p>}
           <p className="text-sm text-ink-2">
             @{p.username} · {p.role === "admin" ? "Administrador" : "Funcionário"} ·{" "}
             {!p.active ? <span className="font-medium text-bad-ink">conta desativada</span> : p.online ? <span className="font-medium text-ok-ink">online agora</span> : `visto ${ago(p.last_seen_at)}`}
@@ -43,15 +44,15 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
           {p.total > 0 && <ResetRoundButton owner={p.id} label={p.name} />}
         </div>
         <div className="w-full border-t border-line pt-4">
-          <UserActions id={p.id} active={p.active} self={p.id === me.id} />
+          <UserActions id={p.id} active={p.active} self={p.id === me.id} photo={Boolean(p.avatar)} />
         </div>
       </header>
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:mb-5 sm:gap-5 xl:grid-cols-4 [&>*]:min-w-0">
-        <Kpi label="Verificados hoje" value={p.checks_today} sub="links diferentes" icon={<ListChecks className="size-5" />} i={1} />
-        <Kpi label="Tempo ativo hoje" value={minutes(p.minutes_today)} sub="com o painel em uso" icon={<Timer className="size-5" />} tone="ok" i={2} />
-        <Kpi label="Últimos 7 dias" value={p.checks_7d} sub="verificações" icon={<CalendarDays className="size-5" />} i={3} />
-        <Kpi label="Pendentes" value={p.pending} sub={`de ${p.total} links`} icon={<Hourglass className="size-5" />} tone="warn" i={4} />
+        <Kpi label="Verificados hoje" value={p.checks_today} sub="links diferentes" icon={<ListChecks className="size-[18px]" />} i={1} />
+        <Kpi label="Tempo ativo hoje" value={minutes(p.minutes_today)} sub="com o painel em uso" icon={<Timer className="size-[18px]" />} tone="ok" i={2} />
+        <Kpi label="Últimos 7 dias" value={p.checks_7d} sub="verificações" icon={<CalendarDays className="size-[18px]" />} i={3} />
+        <Kpi label="Pendentes" value={p.pending} sub={`de ${p.total} links`} icon={<Hourglass className="size-[18px]" />} tone="warn" i={4} />
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-5 lg:grid-cols-2">

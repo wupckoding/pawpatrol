@@ -3,24 +3,26 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Activity, LayoutGrid, Link2, ListChecks, LogOut, Moon, PawPrint, Search, Settings, ShieldCheck, Sun, Users, X } from "lucide-react";
+import { Activity, Contact, LayoutGrid, Link2, ListChecks, LogOut, Moon, PawPrint, Search, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
 import { findOwner, logout } from "@/lib/actions";
 import type { LookupHit } from "@/lib/data";
 import { ago } from "@/lib/format";
 import { Avatar, StatusPill, cx } from "./ui";
-import { LiveClock } from "./fx";
 
-type Me = { name: string; username: string; color: string; role: "admin" | "member" };
+type Me = { name: string; username: string; color: string; avatar: string | null; role: "admin" | "member" };
+/** Contagens que viram bolinhas no menu, pela rota. */
+type Badges = Record<string, number>;
 
 const NAV = [
   { href: "/", label: "Início", Icon: LayoutGrid, admin: null },
   { href: "/links", label: "Meus links", Icon: ListChecks, admin: false },
   { href: "/team", label: "Minha equipe", Icon: Users, admin: false },
+  { href: "/people", label: "Time", Icon: Contact, admin: false },
   { href: "/admin/links", label: "Links", Icon: Link2, admin: true },
   { href: "/admin/team", label: "Equipe", Icon: Users, admin: true },
   { href: "/admin/activity", label: "Atividade", Icon: Activity, admin: true },
   { href: "/admin/audit", label: "Auditoria", Icon: ShieldCheck, admin: true },
-  { href: "/settings", label: "Ajustes", Icon: Settings, admin: null },
+  { href: "/settings", label: "Perfil", Icon: UserRound, admin: null },
 ] as const;
 
 function useNav(role: Me["role"]) {
@@ -29,6 +31,17 @@ function useNav(role: Me["role"]) {
     ...n,
     active: n.href === "/" ? path === "/" : path.startsWith(n.href),
   }));
+}
+
+function Logo({ size = 40 }: { size?: number }) {
+  return (
+    <span
+      className="grid shrink-0 place-content-center bg-gradient-to-b from-[#ffb340] to-[#ff5a3c] text-white shadow-[0_6px_16px_-6px_rgb(255_90_60/0.8)]"
+      style={{ width: size, height: size, borderRadius: size * 0.28 }}
+    >
+      <PawPrint style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={2.4} aria-hidden />
+    </span>
+  );
 }
 
 /* ───────────── Tema claro / escuro ───────────── */
@@ -41,76 +54,71 @@ function ThemeToggle({ initial, compact }: { initial: "light" | "dark"; compact?
     document.documentElement.dataset.theme = next;
     document.cookie = `pp_theme=${next}; path=/; max-age=31536000; samesite=lax`;
   };
-  const Icon = theme === "dark" ? Sun : Moon;
-  const label = theme === "dark" ? "Tema claro" : "Tema escuro";
+  const Icon = theme === "dark" ? Moon : Sun;
   if (compact) {
+    const label = theme === "dark" ? "Tema claro" : "Tema escuro";
     return (
-      <button onClick={toggle} aria-label={label} title={label} className="grid size-11 cursor-pointer place-content-center rounded-xl text-ink-2 transition-colors hover:bg-fill-2 hover:text-ink">
+      <button onClick={toggle} aria-label={label} title={label} className="press grid size-10 cursor-pointer place-content-center rounded-full text-ink-2 hover:bg-fill-2 hover:text-ink">
         <Icon className="size-5" aria-hidden />
       </button>
     );
   }
   return (
-    <button onClick={toggle} className="flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-sm font-medium text-ink-2 transition-colors hover:bg-fill hover:text-ink">
+    <label className="flex h-11 cursor-pointer items-center gap-3 rounded-xl px-3 text-[15px] font-medium text-ink-2">
       <Icon className="size-[18px]" aria-hidden />
-      {label}
-    </button>
+      Modo escuro
+      <input type="checkbox" className="switch ml-auto scale-[0.82]" checked={theme === "dark"} onChange={toggle} />
+    </label>
   );
 }
 
 /* ───────────── Barra lateral (computador) ───────────── */
 
-function Sidebar({ me, theme }: { me: Me; theme: "light" | "dark" }) {
+function Sidebar({ me, theme, badges }: { me: Me; theme: "light" | "dark"; badges: Badges }) {
   const nav = useNav(me.role);
   return (
-    <aside className="slide-right fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface p-4 lg:flex">
-      <Link href="/" className="mb-6 flex items-center gap-3 rounded-xl px-2 py-1.5">
-        <span className="relative grid size-10 place-content-center rounded-2xl bg-gradient-to-br from-[#ffb340] to-[#ff5a3c] text-white shadow-[0_8px_18px_-6px_rgb(255_90_60/0.7)]">
-          <svg viewBox="0 0 100 100" className="absolute -inset-1.5" aria-hidden>
-            <circle cx="50" cy="50" r="48" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeDasharray="50 252" className="spin-slow" style={{ "--spin": "5s" } as React.CSSProperties} />
-          </svg>
-          <PawPrint className="size-5" strokeWidth={2.4} aria-hidden />
-        </span>
+    <aside className="slide-right fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-line bg-sunken p-3 lg:flex">
+      <Link href="/" className="press mb-5 flex items-center gap-3 rounded-2xl px-2 py-2">
+        <Logo />
         <span>
-          <span className="block text-base font-semibold leading-tight tracking-tight">PawPatrol</span>
-          <span className="block text-xs text-ink-3">{me.role === "admin" ? "Administração" : "Meu painel"}</span>
+          <span className="block text-[17px] font-semibold leading-tight tracking-tight">PawPatrol</span>
+          <span className="block text-[13px] text-ink-3">{me.role === "admin" ? "Administração" : "Meu painel"}</span>
         </span>
       </Link>
 
-      <nav aria-label="Navegação principal" className="flex-1 space-y-1">
+      <nav aria-label="Navegação principal" className="flex-1 space-y-0.5">
         {nav.map(({ href, label, Icon, active }) => (
           <Link
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
             className={cx(
-              "group relative flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors",
-              active ? "bg-accent-soft text-accent-ink ring-1 ring-accent/20" : "text-ink-2 hover:translate-x-1 hover:bg-fill hover:text-ink",
-              "transition-transform duration-300",
+              "press flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-medium",
+              active ? "bg-accent text-on-accent" : "text-ink hover:bg-fill-2",
             )}
           >
-            <span className={cx("neon-box absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-full bg-accent transition-transform duration-300", active ? "scale-y-100" : "scale-y-0")} />
-            <Icon className="size-[18px] transition-transform duration-300 group-hover:scale-110" aria-hidden />
+            <Icon className={cx("size-[19px]", active ? "text-on-accent" : "text-accent")} aria-hidden />
             {label}
+            {badges[href] > 0 && <span className={cx("badge ml-auto", active && "!bg-white/25")}>{badges[href] > 999 ? "999+" : badges[href]}</span>}
           </Link>
         ))}
       </nav>
 
-      <div className="space-y-1 border-t border-line pt-3">
+      <div className="space-y-0.5 border-t border-line pt-2">
         <ThemeToggle initial={theme} />
         <form action={logout}>
-          <button className="flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-sm font-medium text-ink-2 transition-colors hover:bg-bad/10 hover:text-bad-ink">
+          <button className="press flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-[15px] font-medium text-bad-ink hover:bg-bad/12">
             <LogOut className="size-[18px]" aria-hidden />
             Sair
           </button>
         </form>
-        <div className="mt-2 flex items-center gap-3 rounded-2xl bg-fill p-3">
-          <Avatar name={me.name} color={me.color} size={36} />
+        <Link href="/settings" className="press mt-2 flex items-center gap-3 rounded-2xl bg-fill p-3 hover:bg-fill-2">
+          <Avatar name={me.name} color={me.color} src={me.avatar} size={40} />
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{me.name}</p>
-            <p className="truncate text-xs text-ink-3">@{me.username}</p>
+            <p className="truncate text-[15px] font-semibold leading-tight">{me.name}</p>
+            <p className="truncate text-[13px] text-ink-3">@{me.username}</p>
           </div>
-        </div>
+        </Link>
       </div>
     </aside>
   );
@@ -121,61 +129,60 @@ function Sidebar({ me, theme }: { me: Me; theme: "light" | "dark" }) {
 function TopBar({ me, theme, onSearch }: { me: Me; theme: "light" | "dark"; onSearch?: () => void }) {
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur-md sm:px-8">
-      <Link href="/" className="flex items-center gap-2 lg:hidden">
-        <span className="grid size-9 place-content-center rounded-xl bg-gradient-to-br from-[#ffb340] to-[#ff5a3c] text-white">
-          <PawPrint className="size-[18px]" strokeWidth={2.4} aria-hidden />
-        </span>
-        <span className="text-base font-semibold tracking-tight">PawPatrol</span>
+    <header className="glass sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line px-4 sm:px-8 lg:h-16">
+      <Link href="/" className="press flex items-center gap-2.5 lg:hidden">
+        <Logo size={34} />
+        <span className="text-[17px] font-semibold tracking-tight">PawPatrol</span>
       </Link>
 
       {onSearch && (
         <button
           onClick={onSearch}
           aria-label="De quem é o link? Abrir busca"
-          className="ml-auto flex h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-surface px-3 text-sm text-ink-2 transition-all hover:border-line-2 hover:text-ink sm:ml-0 sm:w-80"
+          className="press ml-auto flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-fill-2 px-3 text-[15px] text-ink-3 hover:text-ink-2 sm:ml-0 sm:w-80"
         >
           <Search className="size-4 shrink-0" aria-hidden />
           <span className="hidden sm:inline">De quem é o link?</span>
-          <kbd suppressHydrationWarning className="ml-auto hidden rounded-md border border-line bg-fill px-1.5 py-0.5 font-sans text-[11px] font-medium sm:inline">
+          <kbd suppressHydrationWarning className="ml-auto hidden rounded-md bg-surface px-1.5 py-0.5 font-sans text-[11px] font-medium text-ink-2 sm:inline">
             {mac ? "⌘K" : "Ctrl K"}
           </kbd>
         </button>
       )}
 
       <div className={cx("flex items-center gap-1", onSearch ? "sm:ml-auto" : "ml-auto")}>
-        <LiveClock />
         <div className="lg:hidden">
           <ThemeToggle initial={theme} compact />
         </div>
         <form action={logout} className="lg:hidden">
-          <button aria-label="Sair" title="Sair" className="grid size-11 cursor-pointer place-content-center rounded-xl text-ink-2 transition-colors hover:bg-bad/10 hover:text-bad-ink">
+          <button aria-label="Sair" title="Sair" className="press grid size-10 cursor-pointer place-content-center rounded-full text-ink-2 hover:bg-bad/12 hover:text-bad-ink">
             <LogOut className="size-5" aria-hidden />
           </button>
         </form>
-        <Link href="/settings" className="ml-1 hidden items-center gap-2.5 rounded-xl py-1 pl-1 pr-3 transition-colors hover:bg-fill lg:flex">
-          <Avatar name={me.name} color={me.color} size={34} />
-          <span className="max-w-40 truncate text-sm font-medium">{me.name}</span>
+        <Link href="/settings" aria-label="Meu perfil" className="press ml-1 flex items-center gap-2.5 rounded-full p-1 hover:bg-fill-2 lg:pr-3.5">
+          <Avatar name={me.name} color={me.color} src={me.avatar} size={34} />
+          <span className="hidden max-w-40 truncate text-[15px] font-medium lg:block">{me.name}</span>
         </Link>
       </div>
     </header>
   );
 }
 
-function BottomNav({ role }: { role: Me["role"] }) {
+function BottomNav({ role, badges }: { role: Me["role"]; badges: Badges }) {
   const nav = useNav(role);
   return (
-    <nav aria-label="Navegação principal" className="slide-up fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <nav aria-label="Navegação principal" className="glass slide-up fixed inset-x-0 bottom-0 z-30 flex border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden">
       {nav.map(({ href, label, Icon, active }) => (
         <Link
           key={href}
           href={href}
           aria-current={active ? "page" : undefined}
-          className={cx("relative flex h-16 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors", active ? "text-accent-ink" : "text-ink-3")}
+          className={cx("press relative flex h-[58px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium", active ? "text-accent" : "text-ink-3")}
         >
-          <span className={cx("absolute top-0 h-1 w-8 rounded-b-full bg-accent transition-transform duration-300", active ? "scale-x-100" : "scale-x-0")} />
-          <Icon className={cx("size-5 transition-transform duration-300", active && "-translate-y-0.5 scale-110")} aria-hidden />
-          {label}
+          <span className="relative">
+            <Icon className="size-6" strokeWidth={active ? 2.4 : 2} aria-hidden />
+            {badges[href] > 0 && <span className="badge absolute -right-3 -top-1.5 !h-4 !min-w-4 !px-1 !text-[10px]">{badges[href] > 99 ? "99+" : badges[href]}</span>}
+          </span>
+          <span className="max-w-full truncate px-0.5">{label}</span>
         </Link>
       ))}
     </nav>
@@ -227,8 +234,8 @@ function Spotlight({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="fade fixed inset-0 z-50 flex items-start justify-center bg-black/40 px-4 pt-[12vh] backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={dialog} role="dialog" aria-modal aria-label="De quem é este link?" onKeyDown={onKeyDown} className="card-pop pop w-full max-w-2xl overflow-hidden rounded-3xl">
+    <div className="fade fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={dialog} role="dialog" aria-modal aria-label="De quem é este link?" onKeyDown={onKeyDown} className="glass alert-in w-full max-w-2xl overflow-hidden rounded-[22px] shadow-[0_30px_80px_-20px_rgb(0_0_0/0.7)] ring-1 ring-white/10">
         <div className="flex items-center gap-3 px-5">
           <Search className={cx("size-5 shrink-0", pending ? "animate-pulse text-accent" : "text-ink-3")} aria-hidden />
           <input
@@ -241,7 +248,7 @@ function Spotlight({ onClose }: { onClose: () => void }) {
             autoComplete="off"
             spellCheck={false}
           />
-          <button onClick={onClose} aria-label="Fechar busca" className="grid size-11 cursor-pointer place-content-center rounded-xl text-ink-2 hover:bg-fill-2">
+          <button onClick={onClose} aria-label="Fechar busca" className="press grid size-10 cursor-pointer place-content-center rounded-full bg-fill-2 text-ink-2 hover:text-ink">
             <X className="size-5" aria-hidden />
           </button>
         </div>
@@ -259,7 +266,7 @@ function Spotlight({ onClose }: { onClose: () => void }) {
                     onClick={onClose}
                     className="flex items-start gap-3 rounded-2xl p-3 transition-colors hover:bg-fill"
                   >
-                    <Avatar name={h.owner_name} color={h.owner_color} size={44} />
+                    <Avatar name={h.owner_name} color={h.owner_color} src={h.owner_avatar} size={44} />
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="text-[15px] font-semibold">{h.owner_name}</span>
@@ -295,7 +302,7 @@ function Spotlight({ onClose }: { onClose: () => void }) {
 
 /* ───────────── Casca: junta tudo e registra a presença ───────────── */
 
-export function Shell({ me, theme, demo, children }: { me: Me; theme: "light" | "dark"; demo: boolean; children: React.ReactNode }) {
+export function Shell({ me, theme, demo, badges = {}, children }: { me: Me; theme: "light" | "dark"; demo: boolean; badges?: Badges; children: React.ReactNode }) {
   const [spot, setSpot] = useState(false);
   const isAdmin = me.role === "admin";
 
@@ -337,10 +344,10 @@ export function Shell({ me, theme, demo, children }: { me: Me; theme: "light" | 
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-on-accent">
         Pular para o conteúdo
       </a>
-      <Sidebar me={me} theme={theme} />
-      <div className="lg:pl-64">
+      <Sidebar me={me} theme={theme} badges={badges} />
+      <div className="lg:pl-[264px]">
         {demo && (
-          <p className="bg-warn/20 px-4 py-2 text-center text-xs font-medium text-warn-ink">
+          <p className="bg-warn/15 px-4 py-2 text-center text-[13px] font-medium text-warn-ink">
             Modo demonstração: contas e dados de exemplo, com senhas públicas. Não use em produção.
           </p>
         )}
@@ -349,7 +356,7 @@ export function Shell({ me, theme, demo, children }: { me: Me; theme: "light" | 
           {children}
         </main>
       </div>
-      <BottomNav role={me.role} />
+      <BottomNav role={me.role} badges={badges} />
       {isAdmin && spot && <Spotlight onClose={() => setSpot(false)} />}
     </>
   );

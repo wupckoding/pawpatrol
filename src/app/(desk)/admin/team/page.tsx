@@ -26,9 +26,9 @@ export default async function TeamPage() {
 
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5 md:grid-cols-2">
           {people.map((p, i) => (
-            <li key={p.id} style={{ "--i": Math.min(i + 2, 14) } as React.CSSProperties} className={cx("card lift rise min-w-0 rounded-3xl p-5", !p.active && "opacity-70")}>
+            <li key={p.id} style={{ "--i": Math.min(i + 2, 14) } as React.CSSProperties} className={cx("card rise min-w-0 rounded-[22px] p-5", !p.active && "opacity-70")}>
               <div className="flex items-center gap-3">
-                <Avatar name={p.name} color={p.color} size={46} online={p.active ? p.online : undefined} />
+                <Avatar name={p.name} color={p.color} src={p.avatar} size={46} online={p.active ? p.online : undefined} />
                 <div className="min-w-0 flex-1">
                   <Link href={`/admin/team/${p.id}`} className="block truncate rounded text-[15px] font-semibold hover:underline">
                     {p.name} {p.id === me.id && <span className="font-normal text-ink-3">(você)</span>}
@@ -37,10 +37,11 @@ export default async function TeamPage() {
                     @{p.username}
                     {p.leader_name && <span className="text-ink-3"> · equipe de {p.leader_name}</span>}
                   </p>
+                  {p.bio && <p className="truncate text-[13px] text-ink-3">{p.bio}</p>}
                 </div>
                 <span
                   className={cx(
-                    "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium",
+                    "chip shrink-0",
                     !p.active ? "bg-bad/12 text-bad-ink" : p.role === "admin" ? "bg-warn/15 text-warn-ink" : "bg-fill-2 text-ink-2",
                   )}
                 >
@@ -62,13 +63,13 @@ export default async function TeamPage() {
 
               <div className="mt-3 flex items-center justify-between gap-3 text-[13px] text-ink-2">
                 <span>{!p.active ? "Sem acesso ao painel" : p.online ? <span className="font-medium text-ok-ink">Online agora</span> : `Último acesso: ${ago(p.last_seen_at)}`}</span>
-                <Link href={`/admin/team/${p.id}`} className="inline-flex shrink-0 items-center gap-1 rounded-md py-1 font-medium text-accent-ink hover:underline">
+                <Link href={`/admin/team/${p.id}`} className="inline-flex shrink-0 items-center gap-1 rounded-md py-1 font-medium text-accent-ink">
                   Detalhes <ArrowRight className="size-3.5" aria-hidden />
                 </Link>
               </div>
 
               <div className="mt-4 border-t border-line pt-4">
-                <UserActions id={p.id} active={p.active} self={p.id === me.id} />
+                <UserActions id={p.id} active={p.active} self={p.id === me.id} photo={Boolean(p.avatar)} />
               </div>
             </li>
           ))}

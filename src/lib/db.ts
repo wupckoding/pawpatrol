@@ -21,3 +21,7 @@ export async function q<T = Record<string, unknown>>(
 }
 
 export const TZ = process.env.APP_TZ || "America/Sao_Paulo";
+
+/** Endereço da foto de perfil (ou null), como expressão SQL sobre a tabela users com o apelido `a`. */
+export const AVATAR = (a: string) =>
+  `case when ${a}.avatar_at is not null then '/api/avatar/' || ${a}.id || '?v=' || extract(epoch from ${a}.avatar_at)::bigint end`;

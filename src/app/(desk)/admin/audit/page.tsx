@@ -20,7 +20,7 @@ export default async function AuditPage() {
     <>
       <PageHeader
         title="Auditoria"
-        kicker="PROVA DE TRABALHO"
+        kicker="Prova de trabalho"
         subtitle="Confira se a equipe está verificando os links de verdade: prints-surpresa, links-isca e tempo gasto em cada link."
       />
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
@@ -52,7 +52,7 @@ export default async function AuditPage() {
                       <tr key={p.id} className="row-in transition-colors hover:bg-fill" style={{ "--i": Math.min(i, 14) } as React.CSSProperties}>
                         <td className="px-5 py-3">
                           <Link href={`/admin/team/${p.id}`} className="flex items-center gap-2.5 rounded-lg">
-                            <Avatar name={p.name} color={p.color} size={32} />
+                            <Avatar name={p.name} color={p.color} src={p.avatar} size={32} />
                             <span className="min-w-0">
                               <span className="block truncate font-medium">{p.name}</span>
                               {p.leader_name && <span className="block truncate text-xs text-ink-3">equipe de {p.leader_name}</span>}
@@ -65,7 +65,7 @@ export default async function AuditPage() {
                           ) : (
                             <span
                               className={cx(
-                                "inline-flex h-7 items-center rounded-full px-2.5 text-xs font-semibold tabular-nums",
+                                "chip tabular-nums",
                                 p.score >= 90 ? "bg-ok/12 text-ok-ink" : p.score >= 70 ? "bg-warn/15 text-warn-ink" : "bg-bad/12 text-bad-ink",
                               )}
                             >
@@ -103,16 +103,16 @@ export default async function AuditPage() {
             ) : (
               <ul className="grid gap-4 p-4 sm:grid-cols-2">
                 {queue.rows.map((p) => (
-                  <li key={p.id} className="overflow-hidden rounded-2xl border border-line bg-sunken">
+                  <li key={p.id} className="overflow-hidden rounded-2xl bg-fill">
                     <a href={`/api/proof/${p.id}`} target="_blank" rel="noopener noreferrer" className="block bg-black/40" title="Abrir o print em tamanho real">
                       {/* eslint-disable-next-line @next/next/no-img-element -- imagem vem do banco, por rota protegida */}
                       <img src={`/api/proof/${p.id}`} alt={`Print enviado por ${p.user_name}`} loading="lazy" className="h-44 w-full object-contain" />
                     </a>
                     <div className="space-y-3 p-3">
                       <div className="flex items-center gap-2.5">
-                        <Avatar name={p.user_name} color={p.user_color} size={28} />
+                        <Avatar name={p.user_name} color={p.user_color} src={p.user_avatar} size={28} />
                         <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{p.user_name}</span>
-                        <span className={cx("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", p.status === "ok" ? "bg-ok/12 text-ok-ink" : "bg-bad/12 text-bad-ink")}>
+                        <span className={cx("chip shrink-0", p.status === "ok" ? "bg-ok/12 text-ok-ink" : "bg-bad/12 text-bad-ink")}>
                           Marcou: {LABEL[p.status]}
                         </span>
                       </div>
@@ -133,7 +133,7 @@ export default async function AuditPage() {
               <ul className="divide-y divide-line">
                 {wrong.map((m) => (
                   <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-[13px]">
-                    <Avatar name={m.name} color={m.color} size={28} />
+                    <Avatar name={m.name} color={m.color} src={m.avatar} size={28} />
                     <span className="w-36 shrink-0 truncate font-medium">{m.name}</span>
                     <span className="min-w-0 flex-1 basis-48 break-all font-mono text-xs text-ink-2">{m.url ?? "link excluído"}</span>
                     <span className="shrink-0 text-bad-ink">

@@ -10,11 +10,11 @@ import { q, TZ } from "./db";
 import { clientIp, createSession, destroySession, getUser, sha256, COOKIE } from "./auth";
 import { ARGON, tempPassword } from "./password";
 import { parseLinkLines, urlKey, urlKeyNoQuery } from "./url";
-import { lookup, rules, touch, type LookupHit } from "./data";
+import { deleteAssigned, lookup, rules, touch, type LookupHit } from "./data";
 
 export type FormState = { error?: string; ok?: string; secret?: string } | null;
 
-const PALETTE = ["#5b5bf6", "#17a34a", "#ff8a00", "#bf5af2", "#ff375f", "#0ea5e9", "#eab308", "#ac8e68"];
+const PALETTE = ["#0a84ff", "#30d158", "#ff9f0a", "#bf5af2", "#ff375f", "#64d2ff", "#5e5ce6", "#ffd60a", "#ac8e68", "#ff453a"];
 const uuid = z.string().uuid();
 
 /* ───────────── helpers de autorização (toda ação revalida a sessão) ───────────── */
@@ -109,6 +109,47 @@ export async function changePassword(_: FormState, fd: FormData): Promise<FormSt
   await q("delete from sessions where user_id = $1 and token_hash <> $2", [user.id, sha256(token)]);
   if (user.must_change_password) redirect("/");
   return { ok: "Senha alterada." };
+}
+
+/* ───────────── perfil ───────────── */
+
+export async function saveProfile(_: FormState, fd: FormData): Promise<FormState> {
+  const me = await actor();
+  const parsed = z
+    .object({ name: z.string().trim().min(2).max(60), bio: z.string().trim().max(120).default(""), color: z.string().regex(/^#[0-9a-f]{6}$/i) })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: "Informe um nome com pelo menos 2 letras. A frase pode ter até 120 caracteres." };
+  const { name, bio, color } = parsed.data;
+  await q("update users set name = $1, bio = nullif($2, ''), color = $3 where id = $4", [name, bio, color, me.id]);
+  revalidatePath("/", "layout");
+  return { ok: "Perfil salvo." };
+}
+
+/** Troca a foto de perfil. A imagem já chega recortada e reduzida pelo navegador (data URL). */
+export async function saveAvatar(image: string): Promise<FormState> {
+  const me = await actor();
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(z.string().max(700_000).parse(image));
+  if (!m) return { error: "Imagem inválida. Escolha uma foto JPG, PNG ou WebP." };
+  const data = Buffer.from(m[2], "base64");
+  if (data.length < 200 || data.length > 500_000) return { error: "Imagem inválida: vazia ou grande demais." };
+  await q(
+    "insert into avatars (user_id, mime, data) values ($1,$2,$3) on conflict (user_id) do update set mime = excluded.mime, data = excluded.data",
+    [me.id, m[1], data],
+  );
+  await q("update users set avatar_at = now() where id = $1", [me.id]);
+  revalidatePath("/", "layout");
+  return { ok: "Foto atualizada." };
+}
+
+/** Remove a foto: a própria, ou (admin) a de outra pessoa. */
+export async function removeAvatar(userId?: string): Promise<FormState> {
+  const me = await actor();
+  const id = userId ? uuid.parse(userId) : me.id;
+  if (id !== me.id && me.role !== "admin") return { error: "Não autorizado." };
+  await q("delete from avatars where user_id = $1", [id]);
+  await q("update users set avatar_at = null where id = $1", [id]);
+  revalidatePath("/", "layout");
+  return { ok: "Foto removida." };
 }
 
 /* ───────────── links (funcionário) ───────────── */
@@ -328,6 +369,46 @@ export async function deleteLink(id: string) {
   await admin();
   await q("delete from links where id = $1", [uuid.parse(id)]);
   revalidatePath("/", "layout");
+}
+
+/**
+ * Exclui muitos links de uma vez.
+ *   stock    → o estoque inteiro, ou só um lote (`batch`; "" = links sem lote);
+ *   assigned → os links distribuídos que casam com o filtro da tela (sem filtro = todos).
+ * O histórico de verificações é mantido.
+ */
+export async function deleteLinks(
+  scope: { kind: "stock"; batch?: string | null } | { kind: "assigned"; owner?: string; status?: string; search?: string },
+): Promise<FormState> {
+  await admin();
+  const s = z
+    .discriminatedUnion("kind", [
+      z.object({ kind: z.literal("stock"), batch: z.string().max(60).nullish() }),
+      z.object({
+        kind: z.literal("assigned"),
+        owner: uuid.optional().or(z.literal("")),
+        status: z.enum(["pending", "ok", "broken"]).optional().or(z.literal("")),
+        search: z.string().max(200).optional(),
+      }),
+    ])
+    .parse(scope);
+  try {
+    let n: number;
+    if (s.kind === "stock") {
+      const rows = await q(
+        "delete from links where owner_id is null and ($1::text is null or coalesce(batch, '') = $1) returning id",
+        [s.batch ?? null],
+      );
+      n = rows.length;
+    } else {
+      n = await deleteAssigned({ owner: s.owner || undefined, status: s.status || undefined, search: s.search?.trim() || undefined });
+    }
+    revalidatePath("/", "layout");
+    return { ok: `${n} link(s) excluídos.` };
+  } catch (e) {
+    console.error("[pawpatrol] deleteLinks:", e);
+    return { error: "Não foi possível excluir. Tente de novo." };
+  }
 }
 
 /** Renomeia um grupo; nome vazio = excluir o grupo e os links dele (o histórico de verificações fica). */

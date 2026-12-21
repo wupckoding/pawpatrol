@@ -124,6 +124,15 @@ create table if not exists proofs (
 create index if not exists proofs_review_idx on proofs (review, created_at);
 create index if not exists proofs_user_idx on proofs (user_id, created_at);
 
+-- Perfil: foto (guardada em avatars; avatar_at muda a cada troca e versiona o endereço) e uma frase.
+alter table users add column if not exists avatar_at timestamptz;
+alter table users add column if not exists bio text;
+create table if not exists avatars (
+  user_id uuid primary key references users(id) on delete cascade,
+  mime text not null,
+  data bytea not null
+);
+
 create table if not exists settings (
   key text primary key,
   value text not null

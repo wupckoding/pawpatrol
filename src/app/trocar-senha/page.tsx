@@ -13,7 +13,7 @@ export default async function FirstPasswordPage() {
   if (!user.must_change_password) redirect("/settings");
   return (
     <main className="grid min-h-dvh place-items-center px-4 py-10">
-      <div className="card rise w-full max-w-md rounded-3xl p-6 sm:p-8">
+      <div className="card rise w-full max-w-md rounded-[22px] p-6 sm:p-8">
         <span className="float mb-5 grid size-12 place-content-center rounded-2xl bg-accent-soft text-accent-ink">
           <KeyRound className="size-6" aria-hidden />
         </span>

@@ -24,6 +24,7 @@ import {
   cx,
 } from "@/components/ui";
 import {
+  BulkDeleteButton,
   DeleteLinkButton,
   PassForm,
   PassOne,
@@ -64,6 +65,7 @@ export default async function AdminLinks({
     "select count(*)::int n from links where owner_id is not null",
   );
   const members = people.filter((p) => p.active && p.role === "member");
+  const stockShown = lote === null ? stockTotal : (batches.find((b) => b.batch === lote)?.n ?? 0);
   const ownerName = people.find((p) => p.id === owner)?.name;
 
   const query = (extra: Record<string, string | number>) => {
@@ -133,6 +135,13 @@ export default async function AdminLinks({
           <Panel
             title="Estoque"
             hint={`${stockTotal} link${stockTotal === 1 ? "" : "s"} esperando distribuição · ${out} já distribuído${out === 1 ? "" : "s"}`}
+            toolbar={
+              <BulkDeleteButton
+                scope={{ kind: "stock", batch: lote }}
+                count={stockShown}
+                what={lote === null ? "todos os links do estoque" : `o lote “${lote || "Sem lote"}” inteiro`}
+              />
+            }
             i={2}
           >
             {stockTotal === 0 ? (
@@ -143,13 +152,12 @@ export default async function AdminLinks({
               />
             ) : (
               <>
-                <div className="flex flex-wrap gap-2 border-b border-line p-4">
+                <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
+                 <div className="seg">
                   <Link
                     href="/admin/links"
-                    className={cx(
-                      "btn h-9 rounded-full px-3 text-xs",
-                      lote === null && "border-accent text-accent-ink",
-                    )}
+                    scroll={false}
+                    className={cx(lote === null && "on")}
                   >
                     Tudo{" "}
                     <span className="tabular-nums text-ink-3">
@@ -160,10 +168,8 @@ export default async function AdminLinks({
                     <Link
                       key={b.batch}
                       href={`/admin/links?lote=${encodeURIComponent(b.batch)}`}
-                      className={cx(
-                        "btn h-9 rounded-full px-3 text-xs",
-                        lote === b.batch && "border-accent text-accent-ink",
-                      )}
+                      scroll={false}
+                      className={cx(lote === b.batch && "on")}
                     >
                       {b.batch || "Sem lote"}{" "}
                       <span className="tabular-nums text-ink-3">{b.n}</span>
@@ -175,6 +181,7 @@ export default async function AdminLinks({
                       )}
                     </Link>
                   ))}
+                 </div>
                   {controls > 0 && (
                     <span className="ml-auto inline-flex items-center gap-1.5 self-center text-xs text-ink-3">
                       <Target className="size-3.5 text-warn" aria-hidden />{" "}
@@ -186,15 +193,15 @@ export default async function AdminLinks({
                   {inStock.map((l) => (
                     <li
                       key={l.id}
-                      className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-2.5 transition-colors hover:bg-fill"
+                      className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3"
                     >
-                      <div className="min-w-0 flex-1 basis-64">
+                      <div className="min-w-0 flex-1 basis-44">
                         <span className="flex items-center gap-2 text-sm font-semibold">
                           <span className="truncate">
                             {l.title || host(l.url)}
                           </span>
                           {l.expected && (
-                            <span className="shrink-0 rounded-full bg-warn/15 px-2 py-0.5 text-[11px] font-semibold text-warn-ink">
+                            <span className="chip shrink-0 bg-warn/15 text-warn-ink">
                               Isca:{" "}
                               {l.expected === "ok" ? "funciona" : "quebrado"}
                             </span>
@@ -203,10 +210,12 @@ export default async function AdminLinks({
                         <span className="block break-all font-mono text-xs text-ink-2">
                           {l.url}
                         </span>
+                        {lote === null && (
+                          <span className="mt-0.5 block text-xs text-ink-3">
+                            {l.batch || "Sem lote"}
+                          </span>
+                        )}
                       </div>
-                      <span className="w-28 shrink-0 truncate text-xs text-ink-3">
-                        {l.batch || "Sem lote"}
-                      </span>
                       {members.length > 0 && (
                         <PassOne
                           id={l.id}
@@ -220,10 +229,7 @@ export default async function AdminLinks({
                     </li>
                   ))}
                 </ul>
-                {inStock.length <
-                  (lote === null
-                    ? stockTotal
-                    : (batches.find((b) => b.batch === lote)?.n ?? 0)) && (
+                {inStock.length < stockShown && (
                   <p className="border-t border-line px-5 py-3 text-center text-xs text-ink-3">
                     Mostrando os {inStock.length} primeiros. Use “Distribuir”
                     para passar em quantidade.
@@ -248,6 +254,15 @@ export default async function AdminLinks({
                 <ResetRoundButton
                   owner={owner || null}
                   label={ownerName ?? "o time inteiro"}
+                />
+                <BulkDeleteButton
+                  scope={{ kind: "assigned", owner, status, search }}
+                  count={list.total}
+                  what={
+                    owner || status || search
+                      ? `os ${list.total} links deste filtro${ownerName ? ` (de ${ownerName})` : ""}`
+                      : "TODOS os links já distribuídos, de todo o time"
+                  }
                 />
               </>
             }
@@ -297,9 +312,9 @@ export default async function AdminLinks({
                 <option value="ok">Funcionando</option>
                 <option value="broken">Quebrados</option>
               </select>
-              <button className="btn btn-primary h-[42px]">Filtrar</button>
+              <button className="btn btn-primary h-11">Filtrar</button>
               {(owner || status || search) && (
-                <Link href="/admin/links" className="btn h-[42px]">
+                <Link href="/admin/links" className="btn h-11">
                   Limpar
                 </Link>
               )}
@@ -316,10 +331,10 @@ export default async function AdminLinks({
                 {list.rows.map((l, i) => (
                   <li
                     key={l.id}
-                    className="row-in flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 transition-colors hover:bg-fill"
+                    className="row-in flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3.5"
                     style={{ "--i": Math.min(i, 16) } as React.CSSProperties}
                   >
-                    <div className="min-w-0 flex-1 basis-64">
+                    <div className="min-w-0 flex-1 basis-52">
                       <a
                         href={l.url}
                         target="_blank"
@@ -340,37 +355,22 @@ export default async function AdminLinks({
                         </span>
                       </a>
                       {l.note && (
-                        <p className="mt-1 inline-block rounded-md bg-warn/12 px-2 py-0.5 text-xs text-warn-ink">
+                        <p className="mt-1 inline-block rounded-lg bg-warn/14 px-2 py-0.5 text-xs text-warn-ink">
                           Obs.: {l.note}
                         </p>
                       )}
+                      <Link
+                        href={`/admin/team/${l.owner_id}`}
+                        className="mt-1.5 flex w-fit max-w-full items-center gap-1.5 rounded-full text-[13px] text-ink-2 hover:text-ink"
+                      >
+                        <Avatar name={l.owner_name} color={l.owner_color} src={l.owner_avatar} size={20} />
+                        <span className="truncate">
+                          <span className="font-medium text-ink">{l.owner_name}</span> · {l.group_name}
+                          {l.checked_at ? ` · ${ago(l.checked_at)}` : ""}
+                        </span>
+                      </Link>
                     </div>
-                    <Link
-                      href={`/admin/team/${l.owner_id}`}
-                      className="flex w-44 shrink-0 items-center gap-2.5 rounded-lg"
-                    >
-                      <Avatar
-                        name={l.owner_name}
-                        color={l.owner_color}
-                        size={30}
-                      />
-                      <span className="min-w-0">
-                        <span className="block truncate text-[13px] font-medium leading-tight">
-                          {l.owner_name}
-                        </span>
-                        <span className="block truncate text-xs text-ink-3">
-                          {l.group_name}
-                        </span>
-                      </span>
-                    </Link>
-                    <div className="w-32 shrink-0">
-                      <StatusPill status={l.status} />
-                      {l.checked_at && (
-                        <span className="mt-0.5 block text-xs text-ink-3">
-                          {ago(l.checked_at)}
-                        </span>
-                      )}
-                    </div>
+                    <StatusPill status={l.status} />
                     <DeleteLinkButton id={l.id} />
                   </li>
                 ))}

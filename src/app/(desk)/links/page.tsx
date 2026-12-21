@@ -24,7 +24,7 @@ export default async function MyLinks() {
             : "Seus links aparecem aqui quando o administrador enviar."
         }
       />
-      <section className="card rise overflow-hidden rounded-3xl" style={{ "--i": 1 } as React.CSSProperties}>
+      <section className="card rise overflow-hidden rounded-[22px]" style={{ "--i": 1 } as React.CSSProperties}>
         <LinksBoard links={links} team={team} />
       </section>
     </>

@@ -48,20 +48,20 @@ export default async function MyTeam() {
         </div>
 
         {people.length === 0 ? (
-          <section className="card rise rounded-3xl" style={{ "--i": 2 } as React.CSSProperties}>
+          <section className="card rise rounded-[22px]" style={{ "--i": 2 } as React.CSSProperties}>
             <Empty icon={<Users className="size-6" />} title="Sua equipe ainda está vazia" hint="Crie a primeira conta ao lado. Para passar um link só, use o seletor em Meus links." />
           </section>
         ) : (
           <ul className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5 md:grid-cols-2">
             {people.map((p, i) => (
-              <li key={p.id} style={{ "--i": Math.min(i + 2, 14) } as React.CSSProperties} className={cx("card lift rise min-w-0 rounded-3xl p-5", !p.active && "opacity-70")}>
+              <li key={p.id} style={{ "--i": Math.min(i + 2, 14) } as React.CSSProperties} className={cx("card rise min-w-0 rounded-[22px] p-5", !p.active && "opacity-70")}>
                 <div className="flex items-center gap-3">
-                  <Avatar name={p.name} color={p.color} size={46} online={p.active ? p.online : undefined} />
+                  <Avatar name={p.name} color={p.color} src={p.avatar} size={46} online={p.active ? p.online : undefined} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-semibold">{p.name}</p>
                     <p className="truncate text-[13px] text-ink-2">@{p.username}</p>
                   </div>
-                  {!p.active && <span className="shrink-0 rounded-full bg-bad/12 px-2.5 py-1 text-xs font-medium text-bad-ink">Desativada</span>}
+                  {!p.active && <span className="chip shrink-0 bg-bad/15 text-bad-ink">Desativada</span>}
                 </div>
                 <div className="mt-4">
                   <div className="mb-2 flex justify-between text-[13px] text-ink-2">

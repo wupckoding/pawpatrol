@@ -1,5 +1,5 @@
 import "server-only";
-import { q, TZ } from "./db";
+import { AVATAR, q, TZ } from "./db";
 
 export type Status = "pending" | "ok" | "broken";
 
@@ -109,6 +109,8 @@ export type TeamRow = {
   username: string;
   role: "admin" | "member";
   color: string;
+  avatar: string | null;
+  bio: string | null;
   active: boolean;
   last_seen_at: Date | null;
   online: boolean;
@@ -122,7 +124,7 @@ export type TeamRow = {
 
 export async function team() {
   return q<TeamRow>(
-    `select u.id, u.name, u.username, u.role, u.color, u.active, u.last_seen_at, u.leader_id,
+    `select u.id, u.name, u.username, u.role, u.color, u.bio, ${AVATAR("u")} avatar, u.active, u.last_seen_at, u.leader_id,
             (select name from users b where b.id = u.leader_id) leader_name,
             coalesce(u.active and u.last_seen_at > now() - interval '2 minutes', false) online,
             coalesce(l.total,0)::int total, coalesce(l.ok,0)::int ok,
@@ -154,6 +156,7 @@ export type FeedRow = {
   id: string;
   name: string;
   color: string;
+  avatar: string | null;
   status: "ok" | "broken";
   url: string | null;
   title: string | null;
@@ -162,7 +165,7 @@ export type FeedRow = {
 
 export async function feed(limit = 12, userId: string | null = null) {
   return q<FeedRow>(
-    `select c.id::text, u.name, u.color, c.status, l.url, l.title, c.created_at
+    `select c.id::text, u.name, u.color, ${AVATAR("u")} avatar, c.status, l.url, l.title, c.created_at
        from checks c join users u on u.id = c.user_id left join links l on l.id = c.link_id
       where ($2::uuid is null or c.user_id = $2)
       order by c.created_at desc limit $1`,
@@ -190,10 +193,14 @@ export async function activityOf(userId: string, days = 14) {
 
 /* ───────────── Admin: links ───────────── */
 
-export type AdminLink = LinkRow & { owner_id: string; owner_name: string; owner_color: string };
+export type AdminLink = LinkRow & { owner_id: string; owner_name: string; owner_color: string; owner_avatar: string | null };
 export const PAGE_SIZE = 50;
 
-export async function adminLinks(f: { owner?: string; status?: string; search?: string; page?: number; all?: boolean }) {
+export type LinkFilter = { owner?: string; status?: string; search?: string };
+const LINKS_FROM = "from links l join groups g on g.id = l.group_id join users u on u.id = l.owner_id";
+
+/** Monta o filtro da tela de links distribuídos (a exclusão em massa usa o mesmo, para apagar só o que está na tela). */
+function linkWhere(f: LinkFilter) {
   const where: string[] = [];
   const params: unknown[] = [];
   if (f.owner) where.push(`l.owner_id = $${params.push(f.owner)}`);
@@ -202,14 +209,25 @@ export async function adminLinks(f: { owner?: string; status?: string; search?: 
     const i = params.push(like(f.search));
     where.push(`(l.url ilike $${i} or l.title ilike $${i} or g.name ilike $${i} or u.name ilike $${i} or l.note ilike $${i})`);
   }
-  const w = where.length ? "where " + where.join(" and ") : "";
-  const from = "from links l join groups g on g.id = l.group_id join users u on u.id = l.owner_id";
+  return { w: where.length ? "where " + where.join(" and ") : "", params };
+}
+
+/** Exclui todos os links distribuídos que casam com o filtro. Devolve quantos saíram. */
+export async function deleteAssigned(f: LinkFilter) {
+  const { w, params } = linkWhere(f);
+  const rows = await q(`delete from links where id in (select l.id ${LINKS_FROM} ${w}) returning id`, params);
+  return rows.length;
+}
+
+export async function adminLinks(f: LinkFilter & { page?: number; all?: boolean }) {
+  const { w, params } = linkWhere(f);
+  const from = LINKS_FROM;
   const [{ n }] = await q<{ n: number }>(`select count(*)::int n ${from} ${w}`, params);
   const pages = Math.max(1, Math.ceil(n / PAGE_SIZE));
   const page = Math.max(1, Math.min(f.page ?? 1, pages));
   const rows = await q<AdminLink>(
     `select l.id, l.url, l.title, l.status, l.note, l.checked_at, l.group_id, g.name group_name,
-            u.id owner_id, u.name owner_name, u.color owner_color
+            u.id owner_id, u.name owner_name, u.color owner_color, ${AVATAR("u")} owner_avatar
        ${from} ${w} order by l.seq desc
        ${f.all ? "limit 50000" : `limit ${PAGE_SIZE} offset ${(page - 1) * PAGE_SIZE}`}`,
     params,
@@ -227,6 +245,7 @@ export type LookupHit = {
   owner_name: string;
   owner_username: string;
   owner_color: string;
+  owner_avatar: string | null;
   owner_active: boolean;
   /** exact = mesmo endereço · similar = mesmo endereço com outros parâmetros · partial = trecho */
   match: "exact" | "similar" | "partial";
@@ -236,7 +255,7 @@ export type LookupHit = {
 export async function lookup(key: string, keyNoQuery: string, text: string, limit = 8) {
   return q<LookupHit>(
     `select l.id, l.url, l.title, l.status, l.checked_at, g.name group_name,
-            u.name owner_name, u.username owner_username, u.color owner_color, u.active owner_active,
+            u.name owner_name, u.username owner_username, u.color owner_color, ${AVATAR("u")} owner_avatar, u.active owner_active,
             case when l.url_key = $1 then 'exact'
                  when $2 <> '' and split_part(l.url_key, '?', 1) = $2 then 'similar'
                  else 'partial' end as match
@@ -302,6 +321,7 @@ export type AuditRow = {
   id: string;
   name: string;
   color: string;
+  avatar: string | null;
   leader_name: string | null;
   checks: number;
   median_s: number | null;
@@ -317,7 +337,7 @@ export type AuditRow = {
 /** Confiabilidade de cada funcionário nos últimos 30 dias. */
 export async function audit() {
   const rows = await q<Omit<AuditRow, "score">>(
-    `select u.id, u.name, u.color, (select name from users b where b.id = u.leader_id) leader_name,
+    `select u.id, u.name, u.color, ${AVATAR("u")} avatar, (select name from users b where b.id = u.leader_id) leader_name,
             coalesce(c.checks, 0)::int checks, c.median_s::int median_s,
             coalesce(c.controls, 0)::int controls, coalesce(c.controls_ok, 0)::int controls_ok,
             coalesce(p.ok, 0)::int proofs_ok, coalesce(p.bad, 0)::int proofs_bad, coalesce(p.wait, 0)::int proofs_wait
@@ -343,12 +363,12 @@ export async function audit() {
   });
 }
 
-export type ProofRow = { id: string; user_name: string; user_color: string; status: "ok" | "broken"; url: string; created_at: Date };
+export type ProofRow = { id: string; user_name: string; user_color: string; user_avatar: string | null; status: "ok" | "broken"; url: string; created_at: Date };
 
 export async function proofQueue(limit = 24) {
   const [{ n }] = await q<{ n: number }>("select count(*)::int n from proofs where review = 'pending'");
   const rows = await q<ProofRow>(
-    `select p.id, u.name user_name, u.color user_color, p.status, p.url, p.created_at
+    `select p.id, u.name user_name, u.color user_color, ${AVATAR("u")} user_avatar, p.status, p.url, p.created_at
        from proofs p join users u on u.id = p.user_id
       where p.review = 'pending' order by p.created_at limit $1`,
     [limit],
@@ -356,15 +376,58 @@ export async function proofQueue(limit = 24) {
   return { rows, total: n };
 }
 
-export type Miss = { id: string; name: string; color: string; status: string; expected: string; url: string | null; created_at: Date };
+export type Miss = { id: string; name: string; color: string; avatar: string | null; status: string; expected: string; url: string | null; created_at: Date };
 
 /** Iscas que alguém marcou errado (últimos 30 dias). */
 export async function misses(limit = 20) {
   return q<Miss>(
-    `select c.id::text, u.name, u.color, c.status, c.expected, l.url, c.created_at
+    `select c.id::text, u.name, u.color, ${AVATAR("u")} avatar, c.status, c.expected, l.url, c.created_at
        from checks c join users u on u.id = c.user_id left join links l on l.id = c.link_id
       where c.expected is not null and c.expected <> c.status and c.created_at > now() - interval '30 days'
       order by c.created_at desc limit $1`,
     [limit],
   );
+}
+
+/* ───────────── Pessoas e ranking (visível para todo o time) ───────────── */
+
+export type Peer = {
+  id: string;
+  name: string;
+  username: string;
+  role: "admin" | "member";
+  color: string;
+  avatar: string | null;
+  bio: string | null;
+  online: boolean;
+  leader_name: string | null;
+  week: number;
+};
+
+/** Todas as contas ativas, com foto, frase e quantos links cada um verificou em 7 dias. */
+export async function peers() {
+  return q<Peer>(
+    `select u.id, u.name, u.username, u.role, u.color, u.bio, ${AVATAR("u")} avatar,
+            coalesce(u.last_seen_at > now() - interval '2 minutes', false) online,
+            (select name from users b where b.id = u.leader_id) leader_name,
+            coalesce(c.week, 0)::int week
+       from users u
+       left join (
+         select user_id, count(distinct (coalesce(link_id::text, 'x' || id::text), (created_at at time zone $1)::date)) week
+           from checks where (created_at at time zone $1)::date > ${TODAY} - 7 group by 1) c on c.user_id = u.id
+      where u.active
+      order by u.role, u.name`,
+    [TZ],
+  );
+}
+
+/** Números que viram bolinhas no menu: pendentes de quem está logado, e para o admin a fila de prints e o estoque. */
+export async function badges(userId: string, isAdmin: boolean) {
+  const [row] = await q<{ pending: number; proofs: number; stock: number }>(
+    `select (select count(*) from links where owner_id = $1 and status = 'pending')::int pending,
+            (select count(*) from proofs where review = 'pending' and $2)::int proofs,
+            (select count(*) from links where owner_id is null and $2)::int stock`,
+    [userId, isAdmin],
+  );
+  return row;
 }

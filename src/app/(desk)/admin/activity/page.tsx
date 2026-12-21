@@ -35,7 +35,7 @@ export default async function ActivityPage() {
               {members.map((p, i) => (
                 <li key={p.id} className="row-in flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-4" style={{ "--i": Math.min(i, 14) } as React.CSSProperties}>
                   <Link href={`/admin/team/${p.id}`} className="flex min-w-0 flex-1 basis-52 items-center gap-3 rounded-lg">
-                    <Avatar name={p.name} color={p.color} size={42} online={p.online} />
+                    <Avatar name={p.name} color={p.color} src={p.avatar} size={42} online={p.online} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold">{p.name}</span>
                       <span className="block text-xs text-ink-2">{p.online ? <span className="font-medium text-ok-ink">Online agora</span> : `Visto ${ago(p.last_seen_at)}`}</span>
@@ -72,7 +72,7 @@ export default async function ActivityPage() {
             <ul className="divide-y divide-line">
               {recent.map((f) => (
                 <li key={f.id} className="flex items-center gap-3 px-5 py-2.5 text-[13px]">
-                  <Avatar name={f.name} color={f.color} size={28} />
+                  <Avatar name={f.name} color={f.color} src={f.avatar} size={28} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{f.name}</p>
                     <p className="truncate text-xs text-ink-2">{f.url ? f.title || host(f.url) : "link excluído"}</p>
