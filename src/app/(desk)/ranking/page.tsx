@@ -4,7 +4,7 @@ import { Award, Flame, Rocket, Trophy } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { board, celebrate, type Player } from "@/lib/board";
 import { ELOS, MEDALS, POINTS } from "@/lib/medals";
-import { Elo } from "@/components/elo";
+import { Elo, EloEmblem } from "@/components/elo";
 import { Avatar, Empty, PageHeader, Panel, cx } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Ranking" };
@@ -111,7 +111,10 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
                     <p className="text-[12px] text-ink-3">
                       {score(p).links} link{score(p).links === 1 ? "" : "s"}{p.streak > 0 && ` · 🔥${p.streak}`}
                     </p>
-                    <Elo i={p.elo} />
+                    <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide" style={{ color: ELOS[p.elo].color }}>
+                      <EloEmblem i={p.elo} size={pos === 0 ? 34 : 28} />
+                      {ELOS[p.elo].name}
+                    </span>
                   </div>
                 );
               })}
@@ -205,7 +208,10 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
           {mine && (
             <div className="border-b border-line px-5 py-4">
               <div className="mb-2 flex flex-wrap items-center gap-2 text-[14px]">
-                Seu elo: <Elo i={mine.elo} big />
+                <EloEmblem i={mine.elo} size={64} />
+                <span className="text-[18px] font-bold tracking-tight" style={{ color: ELOS[mine.elo].color }}>
+                  {ELOS[mine.elo].name}
+                </span>
                 <span className="text-ink-2">
                   {mine.total.points} pontos
                   {mine.elo + 1 < ELOS.length && ` · faltam ${ELOS[mine.elo + 1].min - mine.total.points} para ${ELOS[mine.elo + 1].name}`}
@@ -229,8 +235,13 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
               const here = b.players.filter((p) => p.elo === i);
               return (
                 <li key={e.name} className={cx("rounded-2xl border p-3 text-center", mine?.elo === i ? "bg-fill-2" : "", here.length === 0 && mine?.elo !== i && "opacity-60")} style={{ borderColor: `${e.color}66` }}>
-                  <Elo i={i} big />
-                  <p className="mt-1.5 text-[12px] tabular-nums text-ink-3">{e.min.toLocaleString("pt-BR")}+ pts</p>
+                  <span className="flex justify-center">
+                    <EloEmblem i={i} size={72} />
+                  </span>
+                  <p className="mt-1 text-[13px] font-bold uppercase tracking-wide" style={{ color: e.color }}>
+                    {e.name}
+                  </p>
+                  <p className="text-[12px] tabular-nums text-ink-3">{e.min.toLocaleString("pt-BR")}+ pts</p>
                   <p className="truncate text-[12px] text-ink-2">{here.length === 0 ? "ninguém ainda" : here.length <= 2 ? here.map((p) => first(p.name)).join(", ") : `${here.length} pessoas`}</p>
                 </li>
               );
