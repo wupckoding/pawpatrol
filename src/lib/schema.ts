@@ -170,6 +170,17 @@ alter table notices add column if not exists audio_mime text;
 alter table notices add column if not exists audio bytea;
 alter table users add column if not exists notices_seen bigint not null default 0;
 
+-- Aba PDFs: arquivos que o admin sobe para todo mundo abrir ou baixar.
+create table if not exists pdfs (
+  id bigserial primary key,
+  title text not null,
+  filename text not null,
+  size int not null,
+  data bytea not null,
+  created_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists messages (
   id bigserial primary key,
   from_id uuid not null references users(id) on delete cascade,

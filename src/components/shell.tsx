@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Contact, LayoutGrid, Megaphone, MessageCircle, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
+import { Contact, FileText, LayoutGrid, Megaphone, MessageCircle, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
 import { findOwner, logout } from "@/lib/actions";
 import type { ChatFresh, EventRow, LookupHit, Notice } from "@/lib/data";
 import { ago, eventText } from "@/lib/format";
@@ -26,6 +26,7 @@ const NAV = [
   { href: "/admin/activity", label: "Ao vivo", Icon: Radio, admin: true },
   { href: "/admin/audit", label: "Auditoria", Icon: ShieldCheck, admin: true },
   { href: "/avisos", label: "Avisos", Icon: Megaphone, admin: null },
+  { href: "/pdfs", label: "PDFs", Icon: FileText, admin: null },
   { href: "/chat", label: "Chat", Icon: MessageCircle, admin: null },
   { href: "/settings", label: "Perfil", Icon: UserRound, admin: null },
 ] as const;
@@ -177,13 +178,13 @@ function BottomNav({ role, badges }: { role: Me["role"]; badges: Badges }) {
   // No celular o Perfil fica na foto da barra de cima: sobra espaço para as outras abas.
   const nav = useNav(role).filter((n) => n.href !== "/settings");
   return (
-    <nav aria-label="Navegação principal" className="glass slide-up fixed inset-x-0 bottom-0 z-30 flex border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <nav aria-label="Navegação principal" className="glass slide-up fixed inset-x-0 bottom-0 z-30 flex overflow-x-auto border-t border-line pb-[env(safe-area-inset-bottom)] [scrollbar-width:none] lg:hidden">
       {nav.map(({ href, label, Icon, active }) => (
         <Link
           key={href}
           href={href}
           aria-current={active ? "page" : undefined}
-          className={cx("press relative flex h-[58px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium", active ? "text-accent" : "text-ink-3")}
+          className={cx("press relative flex h-[58px] min-w-[54px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium", active ? "text-accent" : "text-ink-3")}
         >
           <span className="relative">
             <Icon className="size-6" strokeWidth={active ? 2.4 : 2} aria-hidden />

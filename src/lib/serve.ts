@@ -1,10 +1,10 @@
 /** Responde com um arquivo guardado no banco (foto ou áudio). Aceita Range, que o Safari exige para tocar áudio. */
-export function serveBytes(req: Request, mime: string, data: Buffer) {
+export function serveBytes(req: Request, mime: string, data: Buffer, disposition = "inline") {
   const total = data.length;
   const headers: Record<string, string> = {
     "Content-Type": mime,
     "Cache-Control": "private, max-age=31536000, immutable",
-    "Content-Disposition": "inline",
+    "Content-Disposition": disposition,
     "Accept-Ranges": "bytes",
   };
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "");

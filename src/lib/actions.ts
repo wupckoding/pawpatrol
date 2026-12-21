@@ -824,3 +824,20 @@ export async function sendMessage(to: string, text: string, media?: string): Pro
   ]);
   return { id: row.id };
 }
+
+/* ───────────── PDFs (admin) ───────────── */
+
+export async function renamePdf(id: number, title: string): Promise<FormState> {
+  await admin();
+  const p = z.object({ id: z.number().int().positive(), title: z.string().trim().min(1).max(120) }).safeParse({ id, title });
+  if (!p.success) return { error: "Dê um nome de 1 a 120 letras." };
+  await q("update pdfs set title = $2 where id = $1", [p.data.id, p.data.title]);
+  revalidatePath("/pdfs");
+  return { ok: "Nome alterado." };
+}
+
+export async function deletePdf(id: number) {
+  await admin();
+  await q("delete from pdfs where id = $1", [z.number().int().positive().parse(id)]);
+  revalidatePath("/pdfs");
+}

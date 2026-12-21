@@ -81,9 +81,17 @@ export function eventText(e: Ev, me: string, isAdmin: boolean): { text: string; 
       return { text: `${a} carregou ${links} no estoque${e.detail ? ` · ${e.detail}` : ""}`, href: "/admin/links" };
     case "join":
       return mine ? { text: `${a} criou a sua conta`, href: "/settings" } : { text: `${a} criou a conta de ${t}`, href: person(e.target_id) };
+    case "pdf":
+      return { text: `${a === "Você" ? "Você adicionou" : `${a} adicionou`} o PDF “${e.detail ?? ""}”`, href: "/pdfs" };
     case "notice":
       return { text: `${e.actor_id === me ? "Você publicou um aviso" : `Aviso de ${a}`}: ${e.detail ?? ""}`, href: "/avisos" };
     default:
       return { text: "Atividade", href: "/" };
   }
+}
+
+/** Bytes → "820 KB", "3,4 MB". */
+export function fileSize(bytes: number) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
 }
