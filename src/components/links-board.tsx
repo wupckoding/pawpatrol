@@ -101,7 +101,9 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
     (l) => (group === "all" || l.group_id === group) && (!needle || l.url.toLowerCase().includes(needle) || (l.title ?? "").toLowerCase().includes(needle) || (l.note ?? "").toLowerCase().includes(needle)),
   );
   const matching = inGroup.filter((l) => filter === "all" || l.status === filter || kept.has(l.id));
-  const shown = matching.slice(0, limit);
+  // Os já marcados que ficaram na lista não ocupam vaga: a página sempre mostra os próximos pendentes.
+  const stay = filter === "all" ? 0 : matching.filter((l) => l.status !== filter).length;
+  const shown = matching.slice(0, limit + stay);
   const count = (k: Status | "all") => (k === "all" ? inGroup.length : inGroup.filter((l) => l.status === k).length);
   const totals = { total: list.length, ok: list.filter((l) => l.status === "ok").length, broken: list.filter((l) => l.status === "broken").length };
 
@@ -285,6 +287,7 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
           <ProofDialog
             url={proofFor.url}
             status={proofFor.status}
+            fail={err?.id === proofFor.id ? err.msg : null}
             onClose={() => setProofFor(null)}
             onSend={(image) => mark(proofFor.id, proofFor.status, undefined, image)}
           />
@@ -330,7 +333,7 @@ async function shrink(file: Blob): Promise<string> {
   throw new Error("imagem grande demais");
 }
 
-function ProofDialog({ url, status, onClose, onSend }: { url: string; status: Status; onClose: () => void; onSend: (image: string) => void }) {
+function ProofDialog({ url, status, fail, onClose, onSend }: { url: string; status: Status; fail: string | null; onClose: () => void; onSend: (image: string) => void }) {
   const [image, setImage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -403,18 +406,18 @@ function ProofDialog({ url, status, onClose, onSend }: { url: string; status: St
           )}
         </button>
         <input ref={file} type="file" accept="image/*" hidden onChange={(e) => void take(e.target.files?.[0])} />
-        {error && <p className="mt-2 text-[13px] font-medium text-bad-ink">{error}</p>}
+        {(error || fail) && <p className="mt-2 text-[13px] font-medium text-bad-ink">{error || fail}</p>}
 
         <div className="mt-5 flex gap-2">
           <button
             className="btn btn-primary h-12 flex-1"
-            disabled={!image || busy}
+            disabled={!image || (busy && !fail)}
             onClick={() => {
               setBusy(true);
               onSend(image!);
             }}
           >
-            {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
+            {busy && !fail ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}
             Enviar print e marcar
           </button>
           <button className="btn h-12" onClick={onClose}>

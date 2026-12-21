@@ -197,13 +197,15 @@ export async function markLink(id: string, status: "pending" | "ok" | "broken", 
 
   const first = link.status === "pending" && p.status !== "pending";
   let image: { mime: string; data: Buffer } | null = null;
-  if (first && !isAdmin) {
+  // Trocar de "funciona" para "quebrado" depois também passa pela regra do print.
+  const flip = link.status !== "pending" && p.status !== "pending" && link.status !== p.status;
+  if ((first || flip) && !isAdmin) {
     const r = await rules();
-    if (link.waited === null) return { error: "Copie ou abra o link pelo painel antes de marcar." };
-    if (link.waited < r.minSeconds) {
-      return { error: `Rápido demais. Confira o link de verdade e marque de novo em ${r.minSeconds - link.waited}s.` };
+    if (first && link.waited === null) return { error: "Copie ou abra o link pelo painel antes de marcar." };
+    if (first && link.waited! < r.minSeconds) {
+      return { error: `Rápido demais. Confira o link de verdade e marque de novo em ${r.minSeconds - link.waited!}s.` };
     }
-    if ((p.status === "broken" && r.proofBroken) || link.roll < r.proofPct) {
+    if ((p.status === "broken" && r.proofBroken) || (first && link.roll < r.proofPct)) {
       if (!p.proof) return { needProof: true };
       const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(p.proof);
       if (!m) return { error: "Print inválido. Cole ou escolha uma imagem." };
@@ -231,13 +233,20 @@ export async function markLink(id: string, status: "pending" | "ok" | "broken", 
     );
     await q("delete from proofs where link_id = $1 and user_id = $2 and review = 'pending'", [p.id, user.id]);
   } else if (rows[0].prev !== p.status) {
-    await q("insert into checks (link_id, user_id, status, seconds, expected) values ($1,$2,$3,$4,$5)", [
-      p.id,
-      user.id,
-      p.status,
-      first && !isAdmin ? link.waited : null,
-      isAdmin ? null : link.expected,
-    ]);
+    // Corrigir a resposta (funciona ↔ quebrado) ajusta a verificação que já existe: não conta como link novo.
+    const fixed =
+      rows[0].prev === "pending"
+        ? []
+        : await q("update checks set status = $3 where id = (select id from checks where link_id = $1 and user_id = $2 order by id desc limit 1) returning id", [p.id, user.id, p.status]);
+    if (!fixed.length) {
+      await q("insert into checks (link_id, user_id, status, seconds, expected) values ($1,$2,$3,$4,$5)", [
+        p.id,
+        user.id,
+        p.status,
+        first && !isAdmin ? link.waited : null,
+        isAdmin ? null : link.expected,
+      ]);
+    }
     if (image) {
       await q("insert into proofs (link_id, user_id, status, url, mime, data) values ($1,$2,$3,$4,$5,$6)", [
         p.id,
@@ -567,7 +576,8 @@ async function transfer(
            from links l left join groups g on g.id = l.group_id
           where ${where.join(" and ")}
             and not exists (select 1 from links x where x.owner_id = $1 and x.url_key = l.url_key)
-          order by ${isAdmin ? "random()" : "l.seq"} limit $2),
+          order by ${isAdmin ? "random()" : "l.seq"} limit $2
+            for update of l skip locked),
        names as (select distinct on (lower(gname)) gname from picked),
        grp as (
          insert into groups (name, owner_id) select gname, $1::uuid from names
@@ -576,7 +586,7 @@ async function transfer(
           set owner_id = $1, group_id = grp.id, assigned_by = $4, assigned_at = now(),
               opened_at = null, roll = floor(random() * 100)
          from picked p join grp on lower(grp.name) = lower(p.gname)
-        where l.id = p.id returning l.id`,
+        where l.id = p.id and ${where[0]} returning l.id`,
       params,
     );
     revalidatePath("/", "layout");

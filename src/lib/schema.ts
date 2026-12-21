@@ -121,6 +121,7 @@ create table if not exists proofs (
   reviewed_at timestamptz,
   created_at timestamptz not null default now()
 );
+alter table proofs alter column data drop not null;
 create index if not exists proofs_review_idx on proofs (review, created_at);
 create index if not exists proofs_user_idx on proofs (user_id, created_at);
 
