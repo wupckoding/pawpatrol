@@ -5,11 +5,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Contact, FileText, LayoutGrid, Megaphone, MessageCircle, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, ShieldCheck, Sun, UserRound, Users, X } from "lucide-react";
 import { findOwner, logout } from "@/lib/actions";
-import type { ChatFresh, EventRow, LookupHit, Notice } from "@/lib/data";
+import type { ChatFresh, EventRow, LookupHit, Notice, WorkState } from "@/lib/data";
 import { ago, eventText } from "@/lib/format";
 import { play, unlockSound } from "@/lib/sound";
 import { NotifyBell, Toasts, type Toast } from "./notify";
 import { NoticeBanners } from "./notices";
+import { WorkLight, WorkPill } from "./work-light";
 import { Avatar, StatusPill, cx } from "./ui";
 
 type Me = { id: string; name: string; username: string; color: string; avatar: string | null; role: "admin" | "member" };
@@ -132,13 +133,13 @@ function Sidebar({ me, theme, badges }: { me: Me; theme: "light" | "dark"; badge
 
 /* ───────────── Barra superior e barra inferior (celular) ───────────── */
 
-function TopBar({ me, theme, onSearch, unread, onSeen }: { me: Me; theme: "light" | "dark"; onSearch?: () => void; unread: number; onSeen: () => void }) {
+function TopBar({ me, theme, onSearch, unread, onSeen, workOn }: { me: Me; theme: "light" | "dark"; onSearch?: () => void; unread: number; onSeen: () => void; workOn: boolean }) {
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   return (
     <header className="glass sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line px-4 sm:px-8 lg:h-16">
       <Link href="/" className="press flex items-center gap-2.5 lg:hidden">
         <Logo size={34} />
-        <span className="text-[17px] font-semibold tracking-tight">PawPatrol</span>
+        <span className="text-[17px] font-semibold tracking-tight max-[430px]:hidden">PawPatrol</span>
       </Link>
 
       {onSearch && (
@@ -156,6 +157,7 @@ function TopBar({ me, theme, onSearch, unread, onSeen }: { me: Me; theme: "light
       )}
 
       <div className={cx("flex items-center gap-1", onSearch ? "sm:ml-auto" : "ml-auto")}>
+        <WorkPill on={workOn} />
         <NotifyBell me={me.id} isAdmin={me.role === "admin"} unread={unread} onSeen={onSeen} />
         <div className="lg:hidden">
           <ThemeToggle initial={theme} compact />
@@ -316,6 +318,7 @@ export function Shell({
   demo,
   badges: base = {},
   notices = [],
+  work,
   children,
 }: {
   me: Me;
@@ -323,11 +326,17 @@ export function Shell({
   demo: boolean;
   badges?: Badges;
   notices?: Notice[];
+  work: WorkState;
   children: React.ReactNode;
 }) {
   const [spot, setSpot] = useState(false);
   const [unread, setUnread] = useState(0);
   const [chat, setChat] = useState(base["/chat"] ?? 0);
+  // O que a tela mostra agora, para o ping perceber quando o admin vira a luz.
+  const workOn = useRef(work.on);
+  useEffect(() => {
+    workOn.current = work.on;
+  }, [work.on]);
   const path = usePathname();
   // Na própria aba Avisos tudo já está sendo lido: o selo some na hora.
   const badges = { ...base, "/chat": chat, ...(path === "/avisos" ? { "/avisos": 0 } : {}) };
@@ -369,8 +378,12 @@ export function Shell({
       }).catch(() => null);
       if (res?.status === 401) return window.location.reload(); // sessão encerrada pelo admin
       if (!res?.ok) return;
-      const box = (await res.json().catch(() => null)) as { unread: number; last: number; fresh: EventRow[]; chat: { unread: number; last: number; fresh: ChatFresh[] } } | null;
+      const box = (await res.json().catch(() => null)) as { unread: number; last: number; fresh: EventRow[]; chat: { unread: number; last: number; fresh: ChatFresh[] }; work: boolean } | null;
       if (!box) return;
+      if (box.work !== workOn.current) {
+        workOn.current = box.work;
+        router.refresh(); // a luz mudou: mostra o estado novo na hora
+      }
       const first = since === null;
       since = Math.max(since ?? 0, box.last);
       setUnread(box.unread);
@@ -421,8 +434,9 @@ export function Shell({
             Modo demonstração: contas e dados de exemplo, com senhas públicas. Não use em produção.
           </p>
         )}
-        <TopBar me={me} theme={theme} onSearch={isAdmin ? () => setSpot(true) : undefined} unread={unread} onSeen={() => setUnread(0)} />
+        <TopBar me={me} theme={theme} onSearch={isAdmin ? () => setSpot(true) : undefined} unread={unread} onSeen={() => setUnread(0)} workOn={work.on} />
         <main id="conteudo" className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-6 sm:px-8 sm:pt-8 lg:pb-12">
+          <WorkLight work={work} canSwitch={isAdmin} />
           <NoticeBanners notices={notices} canRemove={isAdmin} />
           {children}
         </main>

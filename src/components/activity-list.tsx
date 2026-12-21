@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Boxes, CircleCheck, FileText, History, Megaphone, MessageCircle, PartyPopper, Send, TriangleAlert, UserPlus } from "lucide-react";
+import { Boxes, CircleCheck, FileText, Lightbulb, LightbulbOff, History, Megaphone, MessageCircle, PartyPopper, Send, TriangleAlert, UserPlus } from "lucide-react";
 import type { EventRow } from "@/lib/data";
 import { eventText, since } from "@/lib/format";
 import { Empty, Glyph } from "./ui";
@@ -13,6 +13,8 @@ const LOOK = {
   join: { Icon: UserPlus, tone: "gray" },
   notice: { Icon: Megaphone, tone: "warn" },
   pdf: { Icon: FileText, tone: "bad" },
+  work_on: { Icon: Lightbulb, tone: "ok" },
+  work_off: { Icon: LightbulbOff, tone: "gray" },
   chat: { Icon: MessageCircle, tone: "accent" },
 } as const;
 

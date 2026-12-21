@@ -546,7 +546,7 @@ export async function sessionsOf(userId: string, currentHash: string) {
 
 /* ───────────── Atividades e avisos ───────────── */
 
-export type EventKind = "pass" | "proof_ok" | "proof_bad" | "done" | "stock" | "join" | "notice" | "pdf";
+export type EventKind = "pass" | "proof_ok" | "proof_bad" | "done" | "stock" | "join" | "notice" | "pdf" | "work_on" | "work_off";
 
 export type EventRow = {
   id: number;
@@ -574,14 +574,14 @@ const EVENT = `select e.id::int id, e.kind, e.n, e.detail, extract(epoch from no
 
 /** Linha do tempo. userId null = tudo (admin); senão, o que a pessoa fez ou recebeu. */
 export async function activity(limit = 12, userId: string | null = null) {
-  return q<EventRow>(`${EVENT} where $1::uuid is null or e.actor_id = $1 or e.target_id = $1 or e.kind in ('notice', 'pdf') order by e.id desc limit $2`, [userId, limit]);
+  return q<EventRow>(`${EVENT} where $1::uuid is null or e.actor_id = $1 or e.target_id = $1 or e.kind in ('notice', 'pdf', 'work_on', 'work_off') order by e.id desc limit $2`, [userId, limit]);
 }
 
 // Avisos de uma pessoa ($1; $2 = é admin): o que fizeram para ela, e quem zerou os links (para o admin e o líder).
 const INBOX = `e.actor_id is distinct from $1
    and ((e.target_id = $1 and e.kind in ('pass', 'proof_ok', 'proof_bad'))
      or (e.kind = 'done' and ($2 or a.leader_id = $1))
-     or e.kind in ('notice', 'pdf'))`;
+     or e.kind in ('notice', 'pdf', 'work_on', 'work_off'))`;
 
 /** Avisos: quantos não vistos, o id mais novo e os `limit` mais recentes com id maior que `after`. */
 export async function inbox(user: { id: string; role: "admin" | "member" }, limit = 20, after = 0) {
@@ -716,4 +716,16 @@ export async function pdfList() {
     `select p.id::int id, p.title, p.filename, p.size, u.name author, extract(epoch from now() - p.created_at)::int s
        from pdfs p left join users u on u.id = p.created_by order by p.id desc limit 500`,
   );
+}
+
+/* ───────────── A luz: PDF ON / PDF OFF ───────────── */
+
+/** on = todo mundo pode trabalhar. by/s = quem mexeu por último e há quantos segundos (null = nunca mexeram). */
+export type WorkState = { on: boolean; by: string | null; s: number | null };
+
+export async function workState(): Promise<WorkState> {
+  const rows = await q<{ key: string; value: string }>("select key, value from settings where key in ('work_on', 'work_by', 'work_at')");
+  const m = new Map(rows.map((r) => [r.key, r.value]));
+  const at = Date.parse(m.get("work_at") ?? "");
+  return { on: m.get("work_on") === "1", by: m.get("work_by") ?? null, s: Number.isFinite(at) ? Math.max(0, Math.round((Date.now() - at) / 1000)) : null };
 }

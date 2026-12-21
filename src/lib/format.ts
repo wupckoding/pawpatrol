@@ -81,6 +81,10 @@ export function eventText(e: Ev, me: string, isAdmin: boolean): { text: string; 
       return { text: `${a} carregou ${links} no estoque${e.detail ? ` · ${e.detail}` : ""}`, href: "/admin/links" };
     case "join":
       return mine ? { text: `${a} criou a sua conta`, href: "/settings" } : { text: `${a} criou a conta de ${t}`, href: person(e.target_id) };
+    case "work_on":
+      return { text: `PDF ON: pode trabalhar (${a === "Você" ? "você ligou" : `ligado por ${a}`})`, href: "/" };
+    case "work_off":
+      return { text: `PDF OFF: trabalho parado (${a === "Você" ? "você desligou" : `desligado por ${a}`})`, href: "/" };
     case "pdf":
       return { text: `${a === "Você" ? "Você adicionou" : `${a} adicionou`} o PDF “${e.detail ?? ""}”`, href: "/pdfs" };
     case "notice":

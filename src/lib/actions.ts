@@ -841,3 +841,19 @@ export async function deletePdf(id: number) {
   await q("delete from pdfs where id = $1", [z.number().int().positive().parse(id)]);
   revalidatePath("/pdfs");
 }
+
+/* ───────────── a luz: PDF ON / PDF OFF (admin) ───────────── */
+
+/** Liga (todo mundo pode trabalhar) ou desliga (trabalho parado) a luz do painel e avisa todo mundo. */
+export async function setWork(on: boolean) {
+  const me = await admin();
+  const value = z.boolean().parse(on) ? "1" : "0";
+  const [prev] = await q<{ value: string }>("select value from settings where key = 'work_on'");
+  await q(
+    `insert into settings (key, value) values ('work_on', $1), ('work_by', $2), ('work_at', $3)
+     on conflict (key) do update set value = excluded.value`,
+    [value, me.name, new Date().toISOString()],
+  );
+  if ((prev?.value ?? "0") !== value) await logEvent(on ? "work_on" : "work_off", me.id, null);
+  revalidatePath("/", "layout");
+}
