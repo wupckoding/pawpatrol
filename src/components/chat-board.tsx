@@ -759,7 +759,7 @@ export function ChatBoard({ initialPeers, initialRooms, initial, me }: { initial
                           </span>}
                           <div className={cx("group relative flex min-w-0 flex-col", m.mine ? "items-end" : "items-start")}>
                             {head && (
-                              <button onClick={() => setProfile(m.from_id)} title="Ver o perfil" className="mb-0.5 cursor-pointer px-1 text-[12px] font-semibold hover:underline" style={{ color: m.color }}>
+                              <button onClick={() => setProfile(m.from_id)} title="Ver o perfil" className="mb-0.5 cursor-pointer px-1 text-[12px] font-semibold hover:underline" style={{ color: `color-mix(in srgb, ${m.color} 55%, var(--ink))` }}>
                                 {m.name}
                               </button>
                             )}

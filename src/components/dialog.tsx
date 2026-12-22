@@ -56,7 +56,7 @@ export function Alert({
         role="alertdialog"
         aria-modal
         aria-label={title}
-        className="alert-in glass-strong w-full max-w-[320px] overflow-hidden rounded-[22px] text-center shadow-[0_30px_80px_-20px_rgb(0_0_0/0.7)] ring-1 ring-white/10"
+        className="alert-in card-pop w-full max-w-[320px] overflow-hidden rounded-[22px] text-center"
         onKeyDown={(e) => {
           if (e.key === "Escape" && !busy) onClose();
           if (e.key !== "Tab") return;

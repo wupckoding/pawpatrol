@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Contact, FileText, LayoutGrid, Megaphone, MessageCircle, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, Send, ShieldCheck, Sun, Trophy, UserRound, Users, X } from "lucide-react";
+import { ChevronDown, Contact, Ellipsis, FileText, LayoutGrid, Megaphone, MessageCircle, Link2, ListChecks, LogOut, Moon, PawPrint, Radio, Search, Send, ShieldCheck, Sun, Trophy, Users, X } from "lucide-react";
 import { findOwner, logout } from "@/lib/actions";
 import type { ChatFresh, EventRow, LookupHit, Notice, WorkState } from "@/lib/data";
 import { ago, eventText } from "@/lib/format";
@@ -18,20 +18,20 @@ type Me = { id: string; name: string; username: string; color: string; avatar: s
 /** Contagens que viram bolinhas no menu, pela rota. */
 type Badges = Record<string, number>;
 
+/** `main` fica sempre à vista na barra do computador; o resto abre em "Mais". No celular cabem os 4 primeiros. */
 const NAV = [
-  { href: "/", label: "Início", Icon: LayoutGrid, admin: null },
-  { href: "/links", label: "Meus links", Icon: ListChecks, admin: false },
-  { href: "/ranking", label: "Ranking", Icon: Trophy, admin: null },
-  { href: "/team", label: "Minha equipe", Icon: Users, admin: false },
-  { href: "/people", label: "Time", Icon: Contact, admin: false },
-  { href: "/admin/links", label: "Links", Icon: Link2, admin: true },
-  { href: "/admin/team", label: "Equipe", Icon: Users, admin: true },
-  { href: "/admin/activity", label: "Ao vivo", Icon: Radio, admin: true },
-  { href: "/admin/audit", label: "Auditoria", Icon: ShieldCheck, admin: true },
-  { href: "/avisos", label: "Avisos", Icon: Megaphone, admin: null },
-  { href: "/pdfs", label: "PDFs", Icon: FileText, admin: null },
-  { href: "/chat", label: "Chat", Icon: MessageCircle, admin: null },
-  { href: "/settings", label: "Perfil", Icon: UserRound, admin: null },
+  { href: "/", label: "Início", Icon: LayoutGrid, admin: null, main: true },
+  { href: "/links", label: "Meus links", Icon: ListChecks, admin: false, main: true },
+  { href: "/admin/links", label: "Links", Icon: Link2, admin: true, main: true },
+  { href: "/admin/activity", label: "Ao vivo", Icon: Radio, admin: true, main: true },
+  { href: "/chat", label: "Chat", Icon: MessageCircle, admin: null, main: true },
+  { href: "/ranking", label: "Ranking", Icon: Trophy, admin: null, main: true },
+  { href: "/admin/team", label: "Equipe", Icon: Users, admin: true, main: true },
+  { href: "/admin/audit", label: "Auditoria", Icon: ShieldCheck, admin: true, main: true },
+  { href: "/team", label: "Minha equipe", Icon: Users, admin: false, main: true },
+  { href: "/people", label: "Time", Icon: Contact, admin: false, main: false },
+  { href: "/avisos", label: "Avisos", Icon: Megaphone, admin: null, main: false },
+  { href: "/pdfs", label: "PDFs", Icon: FileText, admin: null, main: false },
 ] as const;
 
 function useNav(role: Me["role"]) {
@@ -41,22 +41,25 @@ function useNav(role: Me["role"]) {
     active: n.href === "/" ? path === "/" : path.startsWith(n.href),
   }));
 }
+type NavItem = ReturnType<typeof useNav>[number];
+
+const short = (n: number) => (n > 99 ? "99+" : n);
+/** Contagem que pede uma ação sua vira bolinha laranja; as outras (estoque, online) ficam discretas. */
+const quiet = (href: string) => href === "/admin/activity" || href === "/admin/links" || href === "/links";
 
 function Logo({ size = 40 }: { size?: number }) {
   return (
-    <span
-      className="grid shrink-0 place-content-center bg-gradient-to-b from-[#ffb340] to-[#ff5a3c] text-white shadow-[0_6px_16px_-6px_rgb(255_90_60/0.8)]"
-      style={{ width: size, height: size, borderRadius: size * 0.28 }}
-    >
-      <PawPrint style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={2.4} aria-hidden />
+    <span className="grid shrink-0 place-content-center rounded-full bg-accent text-on-accent" style={{ width: size, height: size }}>
+      <PawPrint style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={2.2} aria-hidden />
     </span>
   );
 }
 
 /* ───────────── Tema claro / escuro ───────────── */
 
-function ThemeToggle({ initial, compact }: { initial: "light" | "dark"; compact?: boolean }) {
-  const [theme, setTheme] = useState(initial);
+function ThemeToggle({ initial }: { initial: "light" | "dark" }) {
+  // O menu monta e desmonta: o tema atual está no <html>, não no valor que veio do servidor.
+  const [theme, setTheme] = useState(() => (typeof document === "undefined" ? initial : document.documentElement.dataset.theme === "dark" ? "dark" : "light"));
   const toggle = () => {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
@@ -64,152 +67,189 @@ function ThemeToggle({ initial, compact }: { initial: "light" | "dark"; compact?
     document.cookie = `pp_theme=${next}; path=/; max-age=31536000; samesite=lax`;
   };
   const Icon = theme === "dark" ? Moon : Sun;
-  if (compact) {
-    const label = theme === "dark" ? "Tema claro" : "Tema escuro";
-    return (
-      <button onClick={toggle} aria-label={label} title={label} className="press grid size-10 cursor-pointer place-content-center rounded-full text-ink-2 hover:bg-fill-2 hover:text-ink">
-        <Icon className="size-5" aria-hidden />
-      </button>
-    );
-  }
   return (
-    <label className="flex h-11 cursor-pointer items-center gap-3 rounded-xl px-3 text-[15px] font-medium text-ink-2">
-      <Icon className="size-[18px]" aria-hidden />
+    <label className="flex h-11 cursor-pointer items-center gap-3 rounded-xl px-3 text-[15px] font-medium hover:bg-fill-2">
+      <Icon className="size-[18px] text-ink-2" aria-hidden />
       Modo escuro
-      <input type="checkbox" className="switch ml-auto scale-[0.82]" checked={theme === "dark"} onChange={toggle} />
+      <input type="checkbox" className="switch -mr-1 ml-auto scale-[0.8]" checked={theme === "dark"} onChange={toggle} />
     </label>
   );
 }
 
-/* ───────────── Barra lateral (computador) ───────────── */
+/* ───────────── Menus que abrem da barra ───────────── */
 
-function Sidebar({ me, theme, badges, telegram }: { me: Me; theme: "light" | "dark"; badges: Badges; telegram: string | null }) {
-  const nav = useNav(me.role);
+function Menu({ label, button, className, children }: { label: string; button: React.ReactNode; className: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
   return (
-    <aside className="slide-right fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-line bg-sunken p-3 lg:flex">
-      <Link href="/" className="press mb-5 flex items-center gap-3 rounded-2xl px-2 py-2">
-        <Logo />
-        <span>
-          <span className="block text-[17px] font-semibold leading-tight tracking-tight">PawPatrol</span>
-          <span className="block text-[13px] text-ink-3">{me.role === "admin" ? "Administração" : "Meu painel"}</span>
-        </span>
-      </Link>
-
-      <nav aria-label="Navegação principal" className="flex-1 space-y-0.5">
-        {nav.map(({ href, label, Icon, active }) => (
-          <Link
-            key={href}
-            href={href}
-            aria-current={active ? "page" : undefined}
-            className={cx(
-              "press flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] font-medium",
-              active ? "bg-accent text-on-accent" : "text-ink hover:bg-fill-2",
-            )}
-          >
-            <Icon className={cx("size-[19px]", active ? "text-on-accent" : "text-accent")} aria-hidden />
-            {label}
-            {badges[href] > 0 && <span className={cx("badge ml-auto", href === "/admin/activity" && "!bg-ok", active && "!bg-white/25")}>{badges[href] > 999 ? "999+" : badges[href]}</span>}
-          </Link>
-        ))}
-      </nav>
-
-      <div className="space-y-0.5 border-t border-line pt-2">
-        {telegram && (
-          <a href={telegram} target="_blank" rel="noreferrer" className="press mb-1 flex h-11 items-center gap-3 rounded-xl bg-[#229ED9]/15 px-3 text-[15px] font-semibold text-[#229ED9] hover:bg-[#229ED9]/25">
-            <Send className="size-[18px]" aria-hidden />
-            Grupo no Telegram
-          </a>
-        )}
-        <ThemeToggle initial={theme} />
-        <form action={logout}>
-          <button className="press flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-[15px] font-medium text-bad-ink hover:bg-bad/12">
-            <LogOut className="size-[18px]" aria-hidden />
-            Sair
-          </button>
-        </form>
-        <Link href="/settings" className="press mt-2 flex items-center gap-3 rounded-2xl bg-fill p-3 hover:bg-fill-2">
-          <Avatar name={me.name} color={me.color} src={me.avatar} size={40} />
-          <div className="min-w-0">
-            <p className="truncate text-[15px] font-semibold leading-tight">{me.name}</p>
-            <p className="truncate text-[13px] text-ink-3">@{me.username}</p>
-          </div>
-        </Link>
-      </div>
-    </aside>
+    <div ref={box} className="relative">
+      <button type="button" aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen((v) => !v)} className={className}>
+        {button}
+      </button>
+      {open && (
+        // Escolher um link fecha o menu; trocar o tema não.
+        <div className="card-pop pop absolute right-0 top-[calc(100%+10px)] z-40 w-60 origin-top-right rounded-[20px] p-1.5" onClick={(e) => (e.target as HTMLElement).closest("a") && setOpen(false)}>
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 
-/* ───────────── Barra superior e barra inferior (celular) ───────────── */
+const ROW = "flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-[15px] font-medium hover:bg-fill-2";
 
-function TopBar({ me, theme, onSearch, unread, onSeen, work }: { me: Me; theme: "light" | "dark"; onSearch?: () => void; unread: number; onSeen: () => void; work: WorkState }) {
-  const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+function MenuLink({ item: { href, label, Icon, active }, n }: { item: NavItem; n: number }) {
   return (
-    <header className="glass sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line px-4 sm:px-8 lg:h-16">
-      <Link href="/" className="press flex items-center gap-2.5 lg:hidden">
-        <Logo size={34} />
-        <span className="text-[17px] font-semibold tracking-tight max-[430px]:hidden">PawPatrol</span>
+    <Link href={href} aria-current={active ? "page" : undefined} className={cx(ROW, active && "bg-fill-2")}>
+      <Icon className="size-[18px] text-ink-2" aria-hidden />
+      {label}
+      {n > 0 && <span className="badge ml-auto">{short(n)}</span>}
+    </Link>
+  );
+}
+
+/** Conta: perfil, tema, Telegram e sair. */
+function Account({ me, theme, telegram }: { me: Me; theme: "light" | "dark"; telegram: string | null }) {
+  return (
+    <>
+      <Link href="/settings" className="flex items-center gap-3 rounded-xl p-2.5 hover:bg-fill-2">
+        <Avatar name={me.name} color={me.color} src={me.avatar} size={40} />
+        <span className="min-w-0">
+          <span className="block truncate text-[15px] font-semibold leading-tight">{me.name}</span>
+          <span className="block truncate text-[13px] text-ink-2">Ver meu perfil</span>
+        </span>
       </Link>
-
-      {onSearch && (
-        <button
-          onClick={onSearch}
-          aria-label="De quem é o link? Abrir busca"
-          className="press ml-auto flex h-10 cursor-pointer items-center gap-2 rounded-xl bg-fill-2 px-3 text-[15px] text-ink-3 hover:text-ink-2 sm:ml-0 sm:w-80"
-        >
-          <Search className="size-4 shrink-0" aria-hidden />
-          <span className="hidden sm:inline">De quem é o link?</span>
-          <kbd suppressHydrationWarning className="ml-auto hidden rounded-md bg-surface px-1.5 py-0.5 font-sans text-[11px] font-medium text-ink-2 sm:inline">
-            {mac ? "⌘K" : "Ctrl K"}
-          </kbd>
-        </button>
+      <div className="mx-2 my-1.5 h-px bg-line" />
+      {telegram && (
+        <a href={telegram} target="_blank" rel="noreferrer" className={ROW}>
+          <Send className="size-[18px] text-ink-2" aria-hidden />
+          Grupo no Telegram
+        </a>
       )}
+      <ThemeToggle initial={theme} />
+      <form action={logout}>
+        <button className={cx(ROW, "text-bad-ink")}>
+          <LogOut className="size-[18px]" aria-hidden />
+          Sair
+        </button>
+      </form>
+    </>
+  );
+}
 
-      <div className={cx("flex items-center gap-1", onSearch ? "sm:ml-auto" : "ml-auto")}>
-        <WorkPill work={work} canSwitch={me.role === "admin"} />
-        <NotifyBell me={me.id} isAdmin={me.role === "admin"} unread={unread} onSeen={onSeen} />
-        <div className="lg:hidden">
-          <ThemeToggle initial={theme} compact />
-        </div>
-        <form action={logout} className="lg:hidden">
-          <button aria-label="Sair" title="Sair" className="press grid size-10 cursor-pointer place-content-center rounded-full text-ink-2 hover:bg-bad/12 hover:text-bad-ink">
-            <LogOut className="size-5" aria-hidden />
-          </button>
-        </form>
-        <Link href="/settings" aria-label="Meu perfil" className="press ml-1 flex items-center gap-2.5 rounded-full p-1 hover:bg-fill-2 lg:pr-3.5">
-          <Avatar name={me.name} color={me.color} src={me.avatar} size={34} />
-          <span className="hidden max-w-40 truncate text-[15px] font-medium lg:block">{me.name}</span>
+/* ───────────── Barra superior ───────────── */
+
+function TopBar({ me, theme, badges, telegram, onSearch, unread, onSeen, work }: { me: Me; theme: "light" | "dark"; badges: Badges; telegram: string | null; onSearch?: () => void; unread: number; onSeen: () => void; work: WorkState }) {
+  const nav = useNav(me.role);
+  const more = nav.filter((n) => !n.main);
+  const waiting = more.reduce((n, m) => n + (badges[m.href] ?? 0), 0);
+  return (
+    <header className="glass sticky top-0 z-30">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-3 px-4 sm:px-6 lg:h-[76px]">
+        <Link href="/" aria-label="PawPatrol, início" className="press flex shrink-0 items-center gap-2.5 rounded-full">
+          <Logo size={38} />
+          <span className="text-[18px] font-semibold tracking-[-0.03em] max-sm:hidden lg:max-[1340px]:hidden">PawPatrol</span>
         </Link>
+
+        <nav aria-label="Navegação principal" className="mx-auto hidden items-center gap-0.5 rounded-full bg-surface p-1 lg:flex">
+          {nav
+            .filter((n) => n.main)
+            .map(({ href, label, Icon, active }) => (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={cx("press flex h-10 items-center gap-2 rounded-full px-3.5 text-[14px] font-medium", active ? "bg-accent text-on-accent" : "text-ink-2 hover:bg-fill hover:text-ink")}
+              >
+                <Icon className="size-4 max-[1240px]:hidden" aria-hidden />
+                {label}
+                {badges[href] > 0 && <span className={cx("badge -mr-1", quiet(href) && (active ? "!bg-on-accent/20 !text-on-accent" : "!bg-fill-2 !text-ink"))}>{short(badges[href])}</span>}
+              </Link>
+            ))}
+          <Menu
+            label="Mais"
+            className={cx("press flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium", more.some((m) => m.active) ? "bg-accent text-on-accent" : "text-ink-2 hover:bg-fill hover:text-ink")}
+            button={
+              <>
+                {more.find((m) => m.active)?.label ?? "Mais"}
+                {waiting > 0 ? <span className="badge">{short(waiting)}</span> : <ChevronDown className="size-4" aria-hidden />}
+              </>
+            }
+          >
+            {more.map((m) => (
+              <MenuLink key={m.href} item={m} n={badges[m.href] ?? 0} />
+            ))}
+          </Menu>
+        </nav>
+
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 lg:ml-0">
+          {onSearch && (
+            <button onClick={onSearch} aria-label="De quem é o link? Abrir busca" title="De quem é o link? (Ctrl K)" className="press grid size-10 cursor-pointer place-content-center rounded-full bg-surface text-ink-2 hover:text-ink">
+              <Search className="size-[18px]" aria-hidden />
+            </button>
+          )}
+          <WorkPill work={work} canSwitch={me.role === "admin"} />
+          <NotifyBell me={me.id} isAdmin={me.role === "admin"} unread={unread} onSeen={onSeen} />
+          <Menu label="Minha conta" className="press flex cursor-pointer rounded-full" button={<Avatar name={me.name} color={me.color} src={me.avatar} size={40} />}>
+            <Account me={me} theme={theme} telegram={telegram} />
+          </Menu>
+        </div>
       </div>
     </header>
   );
 }
 
-function BottomNav({ role, badges, telegram }: { role: Me["role"]; badges: Badges; telegram: string | null }) {
-  // No celular o Perfil fica na foto da barra de cima: sobra espaço para as outras abas.
-  const nav = useNav(role).filter((n) => n.href !== "/settings");
+/* ───────────── Barra de baixo (celular) ───────────── */
+
+function BottomNav({ role, badges }: { role: Me["role"]; badges: Badges }) {
+  const [open, setOpen] = useState(false);
+  const nav = useNav(role);
+  const main = nav.slice(0, 4);
+  const more = nav.slice(4);
+  const waiting = more.reduce((n, m) => n + (quiet(m.href) ? 0 : (badges[m.href] ?? 0)), 0);
+  const tab = "press relative flex h-[52px] min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium";
+  const dot = "badge absolute -right-3 -top-1.5 !h-4 !min-w-4 !px-1 !text-[10px]";
   return (
-    <nav aria-label="Navegação principal" className="glass slide-up fixed inset-x-0 bottom-0 z-30 flex overflow-x-auto border-t border-line pb-[env(safe-area-inset-bottom)] [scrollbar-width:none] lg:hidden">
-      {nav.map(({ href, label, Icon, active }) => (
-        <Link
-          key={href}
-          href={href}
-          aria-current={active ? "page" : undefined}
-          className={cx("press relative flex h-[58px] min-w-[54px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium", active ? "text-accent" : "text-ink-3")}
-        >
-          <span className="relative">
-            <Icon className="size-6" strokeWidth={active ? 2.4 : 2} aria-hidden />
-            {badges[href] > 0 && <span className={cx("badge absolute -right-3 -top-1.5 !h-4 !min-w-4 !px-1 !text-[10px]", href === "/admin/activity" && "!bg-ok")}>{badges[href] > 99 ? "99+" : badges[href]}</span>}
-          </span>
-          <span className="max-w-full truncate px-0.5">{label}</span>
-        </Link>
-      ))}
-      {telegram && (
-        <a href={telegram} target="_blank" rel="noreferrer" className="press flex h-[58px] min-w-[54px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#229ED9]">
-          <Send className="size-6" aria-hidden />
-          <span className="max-w-full truncate px-0.5">Telegram</span>
-        </a>
+    <div className="lg:hidden">
+      {open && (
+        <div className="fade fixed inset-0 z-30 bg-black/40" onClick={() => setOpen(false)}>
+          <div role="dialog" aria-label="Mais telas" className="card-pop sheet-in absolute inset-x-3 bottom-[calc(84px+env(safe-area-inset-bottom))] rounded-[24px] p-2">
+            {more.map((m) => (
+              <MenuLink key={m.href} item={m} n={badges[m.href] ?? 0} />
+            ))}
+          </div>
+        </div>
       )}
-    </nav>
+      <nav aria-label="Navegação principal" className="slide-up fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-30 flex rounded-full bg-[#15191a] p-1.5 text-white/65 shadow-[0_16px_40px_-12px_rgb(0_0_0/0.5)] ring-1 ring-white/10">
+        {main.map(({ href, label, Icon, active }) => (
+          <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={active ? "page" : undefined} className={cx(tab, active && "bg-white text-[#15191a]")}>
+            <span className="relative">
+              <Icon className="size-5" aria-hidden />
+              {badges[href] > 0 && <span className={cx(dot, quiet(href) && "!bg-[#5b6668]")}>{short(badges[href])}</span>}
+            </span>
+            <span className="max-w-full truncate px-1">{label}</span>
+          </Link>
+        ))}
+        <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={cx(tab, more.some((m) => m.active) && "bg-white text-[#15191a]")}>
+          <span className="relative">
+            <Ellipsis className="size-5" aria-hidden />
+            {waiting > 0 && <span className={dot}>{short(waiting)}</span>}
+          </span>
+          Mais
+        </button>
+      </nav>
+    </div>
   );
 }
 
@@ -259,7 +299,7 @@ function Spotlight({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fade fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={dialog} role="dialog" aria-modal aria-label="De quem é este link?" onKeyDown={onKeyDown} className="glass alert-in w-full max-w-2xl overflow-hidden rounded-[22px] shadow-[0_30px_80px_-20px_rgb(0_0_0/0.7)] ring-1 ring-white/10">
+      <div ref={dialog} role="dialog" aria-modal aria-label="De quem é este link?" onKeyDown={onKeyDown} className="card-pop alert-in w-full max-w-2xl overflow-hidden rounded-[22px]">
         <div className="flex items-center gap-3 px-5">
           <Search className={cx("size-5 shrink-0", pending ? "animate-pulse text-accent" : "text-ink-3")} aria-hidden />
           <input
@@ -444,20 +484,19 @@ export function Shell({
       <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-on-accent">
         Pular para o conteúdo
       </a>
-      <Sidebar me={me} theme={theme} badges={badges} telegram={work.telegram} />
-      <div className="lg:pl-[264px]">
+      <div>
         {demo && (
           <p className="bg-warn/15 px-4 py-2 text-center text-[13px] font-medium text-warn-ink">
             Modo demonstração: contas e dados de exemplo, com senhas públicas. Não use em produção.
           </p>
         )}
-        <TopBar me={me} theme={theme} onSearch={isAdmin ? () => setSpot(true) : undefined} unread={unread} onSeen={() => setUnread(0)} work={work} />
-        <main id="conteudo" className="mx-auto w-full max-w-[1280px] px-4 pb-28 pt-6 sm:px-8 sm:pt-8 lg:pb-12">
+        <TopBar me={me} theme={theme} badges={badges} telegram={work.telegram} onSearch={isAdmin ? () => setSpot(true) : undefined} unread={unread} onSeen={() => setUnread(0)} work={work} />
+        <main id="conteudo" className="mx-auto w-full max-w-[1440px] px-4 pb-28 pt-5 sm:px-6 sm:pt-7 lg:pb-10">
           <NoticeBanners notices={notices} canRemove={isAdmin} />
           {children}
         </main>
       </div>
-      <BottomNav role={me.role} badges={badges} telegram={work.telegram} />
+      <BottomNav role={me.role} badges={badges} />
       {party > 0 && <Confetti key={party} />}
       <Toasts items={toasts} onClose={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
       {isAdmin && spot && <Spotlight onClose={() => setSpot(false)} />}

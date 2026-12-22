@@ -715,3 +715,35 @@ export type Sticker = { id: number; can: boolean };
 export async function stickerList(me: string, isAdmin: boolean) {
   return q<Sticker>("select id::int id, (created_by = $1 or $2::boolean) as can from stickers order by id desc limit 300", [me, isAdmin]);
 }
+
+/* ───────────── O dia em linha do tempo ───────────── */
+
+/** Um período de trabalho: verificações seguidas, sem pausa maior que 25 minutos. Minutos contados desde 0h. */
+export type Stint = { from: number; to: number; n: number };
+export type DayLane = { id: string; name: string; color: string; avatar: string | null; online: boolean; links: number; stints: Stint[] };
+export type DayPlan = { now: number; goal: number; lanes: DayLane[] };
+
+/** O dia de hoje por pessoa: quando cada uma trabalhou e quantos links verificou. `only` limita a uma pessoa. */
+export async function dayPlan(only: string | null = null): Promise<DayPlan> {
+  const [lanes, [{ now }], r] = await Promise.all([
+    q<DayLane>(
+      `with c as (
+         select user_id, link_id, id, created_at, (created_at at time zone $1) t,
+                created_at - lag(created_at) over (partition by user_id order by created_at) gap
+           from checks where created_at > now() - interval '26 hours' and (created_at at time zone $1)::date = ${TODAY}),
+       s as (select *, count(*) filter (where gap is null or gap > interval '25 minutes') over (partition by user_id order by created_at, id) g from c),
+       b as (select user_id, g, (extract(epoch from min(t)::time) / 60)::int a, (extract(epoch from max(t)::time) / 60)::int z, count(*)::int n from s group by 1, 2),
+       j as (select user_id, json_agg(json_build_object('from', a, 'to', z, 'n', n) order by a) stints from b group by 1),
+       d as (select user_id, ${DISTINCT_LINK} links from checks where created_at > now() - interval '26 hours' and (created_at at time zone $1)::date = ${TODAY} group by 1)
+       select u.id, u.name, u.color, ${AVATAR("u")} avatar, coalesce(u.last_seen_at > now() - interval '2 minutes', false) online,
+              coalesce(d.links, 0)::int links, coalesce(j.stints, '[]'::json) stints
+         from users u left join j on j.user_id = u.id left join d on d.user_id = u.id
+        where u.active and u.role = 'member' and ($2::uuid is null or u.id = $2)
+        order by coalesce(d.links, 0) desc, u.name`,
+      [TZ, only],
+    ),
+    q<{ now: number }>("select (extract(epoch from (now() at time zone $1)::time) / 60)::int as now", [TZ]),
+    rules(),
+  ]);
+  return { now, goal: r.dailyGoal, lanes };
+}

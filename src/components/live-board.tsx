@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CircleCheck, Copy, History, Radio, TriangleAlert, Users, WifiOff } from "lucide-react";
+import { CircleCheck, Copy, History, TriangleAlert, Users, WifiOff } from "lucide-react";
 import type { Live, LivePerson, LiveState } from "@/lib/data";
 import { host, minutes, since } from "@/lib/format";
-import { Avatar, Empty, Glyph, cx } from "./ui";
+import { Avatar, Empty, Tile, cx } from "./ui";
 
 const EVERY = 5; // segundos entre uma atualização e outra
 
@@ -109,36 +109,32 @@ export function LiveBoard({ initial }: { initial: Live }) {
         <span className="text-[13px] tabular-nums text-ink-3">Atualiza a cada {EVERY} segundos</span>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4 [&>*]:min-w-0">
+      <div className="card rise grid grid-cols-2 gap-2.5 rounded-[22px] p-3 lg:grid-cols-4" style={{ "--i": 1 } as React.CSSProperties}>
         {(
           [
-            ["working", "Trabalhando", "copiaram ou marcaram um link há pouco", "ok"],
-            ["online", "Online", "mexendo no painel", "accent"],
-            ["away", "Parados", "painel aberto, sem mexer", "warn"],
-            ["offline", "Offline", "com o painel fechado", "gray"],
+            ["working", "Trabalhando", "copiaram ou marcaram um link há pouco"],
+            ["online", "Online", "mexendo no painel"],
+            ["away", "Parados", "painel aberto, sem mexer"],
+            ["offline", "Offline", "com o painel fechado"],
           ] as const
-        ).map(([key, label, sub, tone], i) => (
-          <div key={key} className="card rise flex flex-col gap-3 rounded-[22px] p-4 sm:p-5" style={{ "--i": i + 1 } as React.CSSProperties}>
-            <div className="flex items-center gap-2.5">
-              <Glyph tone={tone} size={32}>
-                <Radio className="size-[18px]" />
-              </Glyph>
-              <p className="min-w-0 truncate text-[14px] font-medium text-ink-2">{label}</p>
-            </div>
-            <div>
-              <p key={count(key)} className="pop text-[34px] font-bold leading-none tracking-[-0.03em] tabular-nums">
+        ).map(([key, label, sub]) => (
+          <Tile
+            key={key}
+            label={label}
+            value={
+              <span key={count(key)} className="pop inline-block">
                 {count(key)}
-                <span className="text-lg font-semibold text-ink-3"> / {people.length}</span>
-              </p>
-              <p className="mt-1.5 truncate text-[13px] text-ink-3">{sub}</p>
-            </div>
-          </div>
+                <span className="text-[15px] font-medium tracking-normal text-ink-3"> de {people.length}</span>
+              </span>
+            }
+            sub={sub}
+          />
         ))}
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="card rise overflow-hidden rounded-[22px]" style={{ "--i": 5 } as React.CSSProperties}>
-          <header className="border-b border-line px-5 py-4">
+          <header className="px-5 pb-3 pt-5">
             <h2 className="text-[17px] font-semibold tracking-tight">Agora, por pessoa</h2>
             <p className="text-[13px] text-ink-2">Quem está trabalhando aparece primeiro.</p>
           </header>
@@ -199,7 +195,7 @@ export function LiveBoard({ initial }: { initial: Live }) {
               {buckets.map((n, i) => (
                 <li key={i} className="flex h-full flex-1 items-end" title={`${n} verificações, de ${(12 - i) * 5} a ${(11 - i) * 5} min atrás`}>
                   <span
-                    className={cx("h-full w-full origin-bottom rounded-md transition-transform duration-700 ease-spring", i === 11 ? "bg-accent" : "bg-bar/70")}
+                    className={cx("h-full w-full origin-bottom rounded-md transition-transform duration-700 ease-spring", i === 11 ? "bg-accent" : "hatch bg-fill")}
                     style={{ transform: `scaleY(${Math.max(0.04, n / peak)})` }}
                   />
                 </li>
@@ -212,7 +208,7 @@ export function LiveBoard({ initial }: { initial: Live }) {
           </section>
 
           <section className="card rise overflow-hidden rounded-[22px]" style={{ "--i": 7 } as React.CSSProperties}>
-            <header className="border-b border-line px-5 py-4">
+            <header className="px-5 pb-3 pt-5">
               <h2 className="text-[17px] font-semibold tracking-tight">Últimas verificações</h2>
             </header>
             {feed.length === 0 ? (

@@ -5,10 +5,10 @@ import { badges, notices, workState } from "@/lib/data";
 import { q } from "@/lib/db";
 import { Shell } from "@/components/shell";
 
-/** Tudo dentro de (desk) exige login e ganha a barra lateral, a barra superior e a busca. */
+/** Tudo dentro de (desk) exige login e ganha a barra superior com o menu e a busca. */
 export default async function DeskLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const theme = (await cookies()).get("pp_theme")?.value === "light" ? "light" : "dark";
+  const theme = (await cookies()).get("pp_theme")?.value === "dark" ? "dark" : "light";
   const [n, banners, work, talk, [{ news }]] = await Promise.all([
     badges(user.id, user.role === "admin"),
     notices(),

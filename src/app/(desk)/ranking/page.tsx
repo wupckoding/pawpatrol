@@ -4,13 +4,12 @@ import { Award, Flame, Rocket, Trophy } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { board, celebrate, type Player } from "@/lib/board";
 import { ELOS, MEDALS, POINTS } from "@/lib/medals";
-import { Elo, EloEmblem } from "@/components/elo";
+import { Elo, EloEmblem, eloInk } from "@/components/elo";
 import { Avatar, Empty, PageHeader, Panel, cx } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Ranking" };
 
 const PERIODS = { hoje: { key: "today", label: "Hoje" }, semana: { key: "week", label: "Semana" }, mes: { key: "month", label: "Mês" } } as const;
-const PLACE = ["🥇", "🥈", "🥉"];
 const TIER = { bronze: "border-[#c98a4b]/50 bg-[#c98a4b]/12", silver: "border-[#aab4c2]/50 bg-[#aab4c2]/12", gold: "border-amber/60 bg-amber/15" } as const;
 const date = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("pt-BR", { day: "numeric", month: "short", timeZone: "UTC" });
 const first = (name: string) => name.split(" ")[0];
@@ -53,7 +52,7 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
       <PageHeader title="Ranking" subtitle="Quem mais pontuou, quem está em sequência e quem bateu recorde." />
       <div className="space-y-4 sm:space-y-5">
         <div className="rise flex flex-wrap items-center gap-3">
-          <nav aria-label="Período" className="flex gap-1 rounded-full bg-fill-2 p-1">
+          <nav aria-label="Período" className="flex gap-1 rounded-full bg-surface p-1">
             {(Object.keys(PERIODS) as (keyof typeof PERIODS)[]).map((s) => (
               <Link
                 key={s}
@@ -96,25 +95,36 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
                 return (
                   <div
                     key={p.id}
-                    className={cx("card rise flex min-w-0 flex-col items-center gap-1.5 rounded-[22px] px-2 text-center", pos === 0 ? "border-amber/50 py-6 shadow-[0_0_40px_-18px_var(--amber)]" : "py-4")}
+                    className={cx("rise relative flex min-w-0 flex-col overflow-hidden rounded-[22px] p-3.5 sm:p-5", pos === 0 ? "min-h-56 justify-between bg-accent text-on-accent sm:min-h-64" : "card gap-4")}
                     style={{ "--i": pos + 1 } as React.CSSProperties}
                   >
-                    <span className={pos === 0 ? "text-[34px] leading-none" : "text-[26px] leading-none"}>{PLACE[pos]}</span>
-                    <Avatar name={p.name} color={p.color} src={p.avatar} size={pos === 0 ? 64 : 48} online={p.online} />
-                    <p className="max-w-full truncate text-[15px] font-semibold">
-                      {first(p.name)}
-                      {p.id === me.id && <span className="font-normal text-ink-3"> (você)</span>}
-                    </p>
-                    <p className={cx("font-bold tabular-nums tracking-tight", pos === 0 ? "text-[26px] text-amber" : "text-[20px]")}>
-                      {score(p).points} <span className="text-[13px] font-medium text-ink-3">pts</span>
-                    </p>
-                    <p className="text-[12px] text-ink-3">
-                      {score(p).links} link{score(p).links === 1 ? "" : "s"}{p.streak > 0 && ` · 🔥${p.streak}`}
-                    </p>
-                    <span className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide" style={{ color: ELOS[p.elo].color }}>
-                      <EloEmblem i={p.elo} size={pos === 0 ? 34 : 28} />
-                      {ELOS[p.elo].name}
+                    <span className={cx("pointer-events-none absolute -bottom-[0.16em] right-2 font-semibold leading-none tracking-[-0.08em] opacity-10", pos === 0 ? "text-[150px] sm:text-[230px]" : "text-[96px] sm:text-[140px]")} aria-hidden>
+                      {pos + 1}
                     </span>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <Avatar name={p.name} color={p.color} src={p.avatar} size={pos === 0 ? 60 : 44} />
+                      <div className="min-w-0">
+                        <p className="truncate text-[15px] font-semibold sm:text-[17px]">
+                          {first(p.name)}
+                          {p.id === me.id && <span className="font-normal opacity-65"> (você)</span>}
+                        </p>
+                        <p className="flex items-center gap-1 text-[13px]" style={{ color: pos === 0 ? undefined : eloInk(p.elo) }}>
+                          <EloEmblem i={p.elo} size={20} />
+                          {ELOS[p.elo].name}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="relative">
+                      <p className={cx("font-semibold leading-none tracking-[-0.045em] tabular-nums", pos === 0 ? "text-[44px] sm:text-[68px]" : "text-[30px] sm:text-[40px]")}>
+                        {score(p).points}
+                        <span className="text-[14px] font-medium tracking-normal opacity-65"> pts</span>
+                      </p>
+                      <p className="mt-1.5 text-[13px] opacity-75">
+                        <span className="sr-only">{pos + 1}º lugar, </span>
+                        {score(p).links} link{score(p).links === 1 ? "" : "s"}
+                        {p.streak > 0 && ` · ${p.streak} dia${p.streak === 1 ? "" : "s"} seguido${p.streak === 1 ? "" : "s"}`}
+                      </p>
+                    </div>
                   </div>
                 );
               })}
@@ -124,7 +134,7 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
               <ol className="divide-y divide-line">
                 {rank.map((p, i) => (
                   <li key={p.id} className={cx("row-in flex items-center gap-3 px-4 py-3 sm:px-5", p.id === me.id && "bg-accent-soft")} style={{ "--i": i } as React.CSSProperties}>
-                    <span className={cx("w-6 shrink-0 text-center text-[15px] font-bold tabular-nums", i < 3 ? "text-amber" : "text-ink-3")}>{i + 1}</span>
+                    <span className={cx("w-6 shrink-0 text-center text-[15px] font-bold tabular-nums", i < 3 ? "text-ink" : "text-ink-3")}>{i + 1}</span>
                     <Avatar name={p.name} color={p.color} src={p.avatar} size={40} online={p.online} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -145,7 +155,7 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
                         </span>
                       </div>
                       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-track">
-                        <div className={cx("grow-x h-full rounded-full", i === 0 ? "bg-amber" : p.id === me.id ? "bg-accent" : "bg-bar")} style={{ width: `${(Math.max(0, score(p).points) / top) * 100}%` }} />
+                        <div className={cx("grow-x h-full rounded-full", p.id === me.id ? "bg-accent" : "bg-bar")} style={{ width: `${(Math.max(0, score(p).points) / top) * 100}%` }} />
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
@@ -194,7 +204,7 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
                     <Avatar name={p.name} color={p.color} src={p.avatar} size={34} />
                     <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{p.name}</span>
                     <span className="shrink-0 text-right">
-                      <strong className="block text-[16px] font-bold tabular-nums leading-tight">{p.bestStreak} dias</strong>
+                      <strong className="block text-[16px] font-bold tabular-nums leading-tight">{p.bestStreak} dia{p.bestStreak === 1 ? "" : "s"}</strong>
                       <span className="text-[12px] text-ink-3">{p.streak > 0 ? `agora: ${p.streak}` : "sem sequência agora"}</span>
                     </span>
                   </li>
@@ -209,7 +219,7 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
             <div className="border-b border-line px-5 py-4">
               <div className="mb-2 flex flex-wrap items-center gap-2 text-[14px]">
                 <EloEmblem i={mine.elo} size={64} />
-                <span className="text-[18px] font-bold tracking-tight" style={{ color: ELOS[mine.elo].color }}>
+                <span className="text-[18px] font-bold tracking-tight" style={{ color: eloInk(mine.elo) }}>
                   {ELOS[mine.elo].name}
                 </span>
                 <span className="text-ink-2">
@@ -234,11 +244,11 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
             {ELOS.map((e, i) => {
               const here = b.players.filter((p) => p.elo === i);
               return (
-                <li key={e.name} className={cx("rounded-2xl border p-3 text-center", mine?.elo === i ? "bg-fill-2" : "", here.length === 0 && mine?.elo !== i && "opacity-60")} style={{ borderColor: `${e.color}66` }}>
+                <li key={e.name} className={cx("rounded-2xl border p-3 text-center", mine?.elo === i ? "bg-fill" : "", here.length === 0 && mine?.elo !== i && "opacity-75")} style={{ borderColor: `${e.color}66` }}>
                   <span className="flex justify-center">
                     <EloEmblem i={i} size={72} />
                   </span>
-                  <p className="mt-1 text-[13px] font-bold uppercase tracking-wide" style={{ color: e.color }}>
+                  <p className="mt-1 text-[13px] font-bold uppercase tracking-wide" style={{ color: eloInk(i) }}>
                     {e.name}
                   </p>
                   <p className="text-[12px] tabular-nums text-ink-3">{e.min.toLocaleString("pt-BR")}+ pts</p>
@@ -259,8 +269,8 @@ export default async function RankingPage({ searchParams }: { searchParams: Prom
               const owners = b.players.filter((p) => p.medals.includes(m.code));
               const got = mine ? mine.medals.includes(m.code) : owners.length > 0;
               return (
-                <li key={m.code} className={cx("flex items-center gap-3 rounded-2xl border p-3", got ? TIER[m.tier] : "border-line opacity-55 grayscale")}>
-                  <span className="grid size-11 shrink-0 place-content-center rounded-full bg-surface text-[24px]" aria-hidden>
+                <li key={m.code} className={cx("flex items-center gap-3 rounded-2xl border p-3", got ? TIER[m.tier] : "border-line-2 opacity-70 grayscale")}>
+                  <span className="grid size-11 shrink-0 place-content-center rounded-full bg-fill text-[24px]" aria-hidden>
                     {m.icon}
                   </span>
                   <span className="min-w-0 flex-1">

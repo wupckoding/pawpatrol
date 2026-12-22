@@ -74,7 +74,7 @@ export function AvatarEditor({ name, color, src }: { name: string; color: string
         <span key={shown ?? "none"} className="pop block">
           <Avatar name={name} color={color} src={shown} size={112} />
         </span>
-        <span className="absolute -bottom-1 -right-1 grid size-9 place-content-center rounded-full border-[3px] border-surface bg-accent text-white transition-transform duration-500 ease-bounce group-hover:scale-110">
+        <span className="absolute -bottom-1 -right-1 grid size-9 place-content-center rounded-full border-[3px] border-surface bg-accent text-on-accent transition-transform duration-500 ease-bounce group-hover:scale-110">
           {pending ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Camera className="size-4" aria-hidden />}
         </span>
       </button>

@@ -18,8 +18,8 @@ export function WorkPill({ work, canSwitch }: { work: WorkState; canSwitch: bool
   const hint = (on ? "PDF ON: pode trabalhar." : "PDF OFF: trabalho parado.") + who;
 
   const look = cx(
-    "flex h-9 shrink-0 items-center gap-2 rounded-full border px-3 text-[13px] font-bold tracking-tight transition-colors duration-300",
-    on ? "border-ok/40 bg-ok/15 text-ok-ink shadow-[0_0_18px_-6px_var(--ok)]" : "border-line bg-fill-2 text-ink-3",
+    "flex h-10 shrink-0 items-center gap-2 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors duration-300",
+    on ? "bg-ok/18 text-ok-ink" : "bg-surface text-ink-2",
   );
   const label = (
     <>

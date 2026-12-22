@@ -1,81 +1,83 @@
 @import "tailwindcss";
 
-/* ───────────── Cores: escuro (padrão) e claro, no estilo do iOS ─────────────
+/* ───────────── Cores ─────────────
+   Névoa, tinta e um sinal. A tinta (preto no claro, quase branco no escuro) é o destaque;
+   o laranja (--signal) aparece só para "agora"; verde e vermelho só dizem se deu certo ou errado.
    Os componentes usam só estes nomes; trocar o tema troca tudo de uma vez. */
 :root {
-  --bg: #f2f2f7;
-  --surface: #ffffff;
-  --sunken: #f2f2f7;
-  --ink: #1c1c1e;
-  --ink-2: #636366;
-  --ink-3: #7c7c80;
-  --line: #e5e5ea;
-  --line-2: #d1d1d6;
-  --fill: #f2f2f7;
-  --fill-2: #e9e9ee;
-  --track: #e5e5ea;
-  --bar: #c7c7cc;
+  --bg: #dfe5e4;
+  --surface: #eff3f2;
+  --raised: #ffffff;
+  --sunken: #e6ebea;
+  --ink: #15191a;
+  --ink-2: #4a5355;
+  --ink-3: #5f696b;
+  --line: #dbe1e0;
+  --line-2: #c3cccb;
+  --fill: #ffffff;
+  --fill-2: #dde4e3;
+  --track: #d3dbda;
+  --bar: #b3bdbc;
 
-  --accent: #007aff;
-  --accent-ink: #0066d6;
-  --accent-soft: color-mix(in srgb, #007aff 12%, transparent);
-  --accent-2: #5856d6;
+  --accent: #15191a;
+  --accent-ink: #15191a;
+  --accent-soft: rgb(21 25 26 / 0.08);
   --on-accent: #ffffff;
-  --ok: #34c759;
-  --ok-ink: #1d8a3a;
-  --bad: #ff3b30;
-  --bad-ink: #d70015;
-  --warn: #ff9500;
-  --warn-ink: #a85a00;
-  --amber: #ff9500;
+  --signal: #f2541b;
+  --ok: #2b9d62;
+  --ok-ink: #17693f;
+  --bad: #d63f2e;
+  --bad-ink: #ac2a1b;
+  --warn: #d98a00;
+  --warn-ink: #7d5000;
+  --amber: #a86a00;
 
-  --glass: rgb(255 255 255 / 0.72);
-  --hairline: rgb(60 60 67 / 0.12);
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -16px rgb(0 0 0 / 0.12);
-  --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.06), 0 30px 60px -20px rgb(0 0 0 / 0.3);
-  --glow-1: rgb(0 122 255 / 0.1);
-  --glow-2: rgb(88 86 214 / 0.08);
+  --glass: rgb(223 229 228 / 0.86);
+  --hairline: rgb(255 255 255 / 0.75);
+  --shadow-card: 0 1px 1px rgb(21 25 26 / 0.03);
+  --shadow-pop: 0 2px 6px rgb(21 25 26 / 0.06), 0 30px 60px -20px rgb(21 25 26 / 0.35);
+  --hatch: rgb(21 25 26 / 0.16);
 }
 
 [data-theme="dark"] {
-  --bg: #000000;
-  --surface: #1c1c1e;
-  --sunken: #131315;
-  --ink: #ffffff;
-  --ink-2: #a8a8b0;
-  --ink-3: #85858e;
-  --line: #2c2c2f;
-  --line-2: #3a3a3d;
-  --fill: #242427;
-  --fill-2: #2f2f33;
-  --track: #2c2c2f;
-  --bar: #48484c;
+  --bg: #0d1011;
+  --surface: #171b1c;
+  --raised: #1f2426;
+  --sunken: #121516;
+  --ink: #eef2f1;
+  --ink-2: #a9b3b3;
+  --ink-3: #8a9595;
+  --line: #262c2e;
+  --line-2: #384042;
+  --fill: #212628;
+  --fill-2: #2b3234;
+  --track: #2b3234;
+  --bar: #4a5456;
 
-  --accent: #0a84ff;
-  --accent-ink: #4aa3ff;
-  --accent-soft: color-mix(in srgb, #0a84ff 18%, transparent);
-  --accent-2: #5e5ce6;
-  --on-accent: #ffffff;
-  --ok: #30d158;
-  --ok-ink: #3ddc66;
-  --bad: #ff453a;
-  --bad-ink: #ff6b62;
-  --warn: #ff9f0a;
-  --warn-ink: #ffb340;
-  --amber: #ff9f0a;
+  --accent: #eef2f1;
+  --accent-ink: #eef2f1;
+  --accent-soft: rgb(238 242 241 / 0.1);
+  --on-accent: #111415;
+  --signal: #ff6a33;
+  --ok: #3fbf7d;
+  --ok-ink: #63d69a;
+  --bad: #ec5a48;
+  --bad-ink: #ff8878;
+  --warn: #e9a02a;
+  --warn-ink: #f3bb5c;
+  --amber: #f3bb5c;
 
-  --glass: rgb(22 22 24 / 0.72);
-  --hairline: rgb(255 255 255 / 0.08);
+  --glass: rgb(13 16 17 / 0.86);
+  --hairline: rgb(255 255 255 / 0.05);
   --shadow-card: 0 0 0 0 transparent;
   --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.06), 0 30px 70px -20px rgb(0 0 0 / 0.9);
-  --glow-1: rgb(10 132 255 / 0.16);
-  --glow-2: rgb(94 92 230 / 0.12);
+  --hatch: rgb(238 242 241 / 0.16);
   color-scheme: dark;
 }
 
 @theme inline {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", var(--font-geist-mono), monospace;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -99,7 +101,8 @@
   --color-warn: var(--warn);
   --color-warn-ink: var(--warn-ink);
   --color-amber: var(--amber);
-  --color-accent-2: var(--accent-2);
+  --color-signal: var(--signal);
+  --color-raised: var(--raised);
   --color-on-accent: var(--on-accent);
 
   /* Desaceleração suave (entradas) e mola com um leve quique (toques, chaves, folhas). */
@@ -126,15 +129,9 @@ body {
   background: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
-/* Luz suave no topo da página. Fica parada: nada é repintado ao rolar. */
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(60vw 44vh at 18% -12%, var(--glow-1), transparent 70%),
-    radial-gradient(50vw 40vh at 92% -16%, var(--glow-2), transparent 70%);
+/* Hachura: o que já passou. A tinta cheia fica para o que é de hoje. */
+.hatch {
+  background-image: repeating-linear-gradient(-45deg, var(--hatch) 0 1.5px, transparent 1.5px 6px);
 }
 
 /* ───────────── Superfícies ───────────── */
@@ -146,7 +143,8 @@ body {
     var(--shadow-card);
 }
 .card-pop {
-  background: var(--surface);
+  --fill: var(--surface); /* sobre o branco, os ladrilhos ficam no tom do cartão */
+  background: var(--raised);
   box-shadow:
     inset 0 0 0 1px var(--hairline),
     var(--shadow-pop);
@@ -156,12 +154,6 @@ body {
   background: var(--glass);
   -webkit-backdrop-filter: saturate(180%) blur(24px);
   backdrop-filter: saturate(180%) blur(24px);
-}
-
-.glass-strong {
-  background: color-mix(in srgb, var(--fill-2) 90%, transparent);
-  -webkit-backdrop-filter: saturate(180%) blur(30px);
-  backdrop-filter: saturate(180%) blur(30px);
 }
 
 /* ───────────── Animações ─────────────
@@ -408,47 +400,21 @@ body {
   }
 }
 
-/* Luzes do login: três manchas que derivam devagar. */
-.aurora {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.aurora > i {
-  position: absolute;
-  width: 62vmax;
-  height: 62vmax;
-  border-radius: 50%;
-  opacity: 0.55;
-  will-change: transform;
-  animation: drift 22s ease-in-out infinite alternate;
-}
-.aurora > i:nth-child(1) {
-  top: -30vmax;
-  left: -18vmax;
-  background: radial-gradient(closest-side, rgb(10 132 255 / 0.55), transparent);
-}
-.aurora > i:nth-child(2) {
-  bottom: -34vmax;
-  right: -20vmax;
-  background: radial-gradient(closest-side, rgb(94 92 230 / 0.55), transparent);
-  animation-duration: 28s;
-  animation-delay: -9s;
-}
-.aurora > i:nth-child(3) {
-  top: 20%;
-  left: 38%;
-  width: 44vmax;
-  height: 44vmax;
-  background: radial-gradient(closest-side, rgb(255 55 95 / 0.28), transparent);
-  animation-duration: 34s;
-  animation-delay: -17s;
-}
-@keyframes drift {
-  to {
-    transform: translate3d(9vmax, 7vmax, 0) scale(1.18);
+/* Login: pegadas atravessam o painel, uma depois da outra, e somem. */
+@keyframes paw-step {
+  0%,
+  100% {
+    opacity: 0;
   }
+  6%,
+  55% {
+    opacity: 1;
+  }
+}
+.paw-step {
+  opacity: 0;
+  animation: paw-step 9s linear infinite;
+  animation-delay: calc(var(--i, 0) * 420ms);
 }
 
 @keyframes spin-slow {
@@ -472,6 +438,9 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+  .paw-step {
+    opacity: 1;
+  }
 }
 
 :focus-visible {
@@ -486,9 +455,9 @@ body {
   width: 100%;
   height: 44px;
   padding: 0 14px;
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--fill);
-  border: 1px solid transparent;
+  border: 1px solid var(--line);
   color: var(--ink);
   font-size: 15px;
   transition:
@@ -531,8 +500,8 @@ input[type="number"].field {
   justify-content: center;
   gap: 6px;
   height: 40px;
-  padding: 0 16px;
-  border-radius: 12px;
+  padding: 0 17px;
+  border-radius: 999px;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -545,6 +514,9 @@ input[type="number"].field {
     background-color 200ms,
     color 200ms,
     opacity 200ms;
+}
+.btn > svg {
+  flex: none;
 }
 .btn:hover {
   background: color-mix(in srgb, var(--fill-2) 82%, var(--ink));
@@ -562,7 +534,7 @@ input[type="number"].field {
   color: var(--on-accent);
 }
 .btn-primary:hover {
-  background: color-mix(in srgb, var(--accent) 86%, #fff);
+  background: color-mix(in srgb, var(--accent) 84%, var(--bg));
 }
 .btn-danger {
   color: var(--bad-ink);
@@ -660,9 +632,9 @@ input[type="number"].field {
 .seg {
   display: inline-flex;
   gap: 2px;
-  padding: 3px;
-  border-radius: 12px;
-  background: var(--fill-2);
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--fill);
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
@@ -675,7 +647,7 @@ input[type="number"].field {
   flex: none;
   height: 34px;
   padding: 0 14px;
-  border-radius: 9px;
+  border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
   color: var(--ink-2);
@@ -696,17 +668,8 @@ input[type="number"].field {
 .seg > .on,
 .seg > [aria-pressed="true"],
 .seg > [aria-current="true"] {
-  color: var(--ink);
-  background: var(--surface);
-  box-shadow:
-    0 3px 8px rgb(0 0 0 / 0.12),
-    0 1px 1px rgb(0 0 0 / 0.06);
-}
-[data-theme="dark"] .seg > .on,
-[data-theme="dark"] .seg > [aria-pressed="true"],
-[data-theme="dark"] .seg > [aria-current="true"] {
-  background: #636366;
-  color: #fff;
+  color: var(--on-accent);
+  background: var(--accent);
 }
 
 /* Etiqueta pequena e colorida. */
@@ -732,7 +695,7 @@ input[type="number"].field {
   font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  background: var(--bad);
+  background: var(--signal);
   color: #fff;
 }
 

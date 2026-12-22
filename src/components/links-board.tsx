@@ -145,7 +145,7 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
 
       <div className="min-w-0">
         {/* Filtros */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+        <div className="flex flex-wrap items-center gap-2 p-3">
           <div className="seg" role="group" aria-label="Filtrar por situação">
             {FILTERS.map((f) => (
               <button key={f.key} aria-pressed={filter === f.key} onClick={() => view(group, f.key)}>
@@ -200,7 +200,7 @@ export function LinksBoard({ links, team = [] }: { links: LinkRow[]; team?: { id
                     </span>
                     <span className="block break-all font-mono text-xs text-ink-2 group-hover:text-accent-ink">{l.url}</span>
                   </a>
-                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:[&>.btn]:min-w-0 max-sm:[&>.btn]:flex-1 max-sm:[&>.btn]:px-1.5 max-sm:[&>.btn]:text-[13px]">
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:[&>.btn]:min-w-0 max-sm:[&>.btn]:flex-1 max-sm:[&>.btn]:gap-1 max-sm:[&>.btn]:px-1 max-sm:[&>.btn]:text-[13px]">
                     {l.status === "pending" ? (
                       <>
                         {team.length > 0 && <PassOne id={l.id} people={team} />}
@@ -372,7 +372,7 @@ function ProofDialog({ url, status, fail, onClose, onSend }: { url: string; stat
     <div className="fade fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/55 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal aria-label="Enviar print de prova" className="card-pop sheet w-full max-w-lg rounded-t-[28px] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:rounded-[28px]">
         <div className="flex items-start gap-3">
-          <span className="grid size-11 shrink-0 place-content-center rounded-[13px] bg-accent text-white">
+          <span className="grid size-11 shrink-0 place-content-center rounded-[13px] bg-accent text-on-accent">
             <Camera className="size-5" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">

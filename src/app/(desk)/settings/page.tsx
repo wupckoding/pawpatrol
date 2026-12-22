@@ -42,6 +42,9 @@ export default async function Settings() {
               <PasswordForm />
             </div>
           </Panel>
+        </div>
+
+        <div className="space-y-4 sm:space-y-5">
           <Panel title="Aparelhos conectados" hint="Onde a sua conta está aberta agora." i={3}>
             <ul className="divide-y divide-line">
               {sessions.map((s) => {
@@ -70,7 +73,6 @@ export default async function Settings() {
               </div>
             )}
           </Panel>
-        </div>
 
         {isAdmin && (
           <Panel title="Integração com outro painel" hint="Para o seu outro sistema descobrir de quem é um link." i={4}>
@@ -109,6 +111,7 @@ export default async function Settings() {
             </div>
           </Panel>
         )}
+        </div>
       </div>
     </>
   );

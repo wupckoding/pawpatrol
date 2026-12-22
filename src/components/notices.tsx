@@ -248,7 +248,7 @@ export function NoticeBoard({ notices, isAdmin }: { notices: Notice[]; isAdmin: 
   const [, start] = useTransition();
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4 sm:space-y-5">
+    <div className={cx("grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-5", isAdmin ? "lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)]" : "max-w-3xl")}>
       {isAdmin && (
         <section className="card rise rounded-[22px] p-5">
           <h2 className="text-[17px] font-semibold tracking-tight">Novo aviso</h2>
@@ -259,7 +259,7 @@ export function NoticeBoard({ notices, isAdmin }: { notices: Notice[]; isAdmin: 
 
       {notices.length === 0 ? (
         <div className="card rise rounded-[22px]">
-          <Empty icon={<Megaphone className="size-6" />} title="Nenhum aviso ainda" hint={isAdmin ? "Escreva o primeiro aviso acima." : "Quando a administração publicar um aviso, ele aparece aqui."} />
+          <Empty icon={<Megaphone className="size-6" />} title="Nenhum aviso ainda" hint={isAdmin ? "Escreva o primeiro no formulário Novo aviso." : "Quando a administração publicar um aviso, ele aparece aqui."} />
         </div>
       ) : (
         <ul className="space-y-4 sm:space-y-5">

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Trophy, X } from "lucide-react";
 import type { MiniProfile as Profile } from "@/app/api/profile/[id]/route";
 import { ELOS, MEDALS } from "@/lib/medals";
-import { EloEmblem } from "./elo";
+import { EloEmblem, eloInk } from "./elo";
 import { Avatar, cx } from "./ui";
 
 const TIER = { bronze: "border-[#c98a4b]/50 bg-[#c98a4b]/12", silver: "border-[#aab4c2]/50 bg-[#aab4c2]/12", gold: "border-amber/60 bg-amber/15" } as const;
@@ -83,7 +83,7 @@ export function MiniProfile({ id, onClose }: { id: string; onClose: () => void }
                 <div className="mt-4 flex items-center gap-3 rounded-2xl border p-3" style={{ borderColor: `${elo.color}66`, background: `${elo.color}14` }}>
                   <EloEmblem i={s.elo} size={64} />
                   <div className="min-w-0 flex-1">
-                    <p className="text-[17px] font-bold uppercase tracking-wide" style={{ color: elo.color }}>
+                    <p className="text-[17px] font-bold uppercase tracking-wide" style={{ color: eloInk(s!.elo) }}>
                       {elo.name}
                     </p>
                     <p className="text-[13px] tabular-nums text-ink-2">{n(s.points)} pontos</p>

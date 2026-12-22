@@ -101,6 +101,9 @@ export function EloEmblem({ i, size = 48 }: { i: number; size?: number }) {
   );
 }
 
+/** Cor do elo para texto: puxada para a tinta do tema, legível no claro e no escuro. */
+export const eloInk = (i: number) => `color-mix(in srgb, ${ELOS[Math.max(0, Math.min(ELOS.length - 1, i))].color} 45%, var(--ink))`;
+
 /** Selo do elo (Ferro… Challenger): emblema pequeno e o nome, na cor do elo. */
 export function Elo({ i, big = false }: { i: number; big?: boolean }) {
   const t = Math.max(0, Math.min(ELOS.length - 1, i));
@@ -109,7 +112,7 @@ export function Elo({ i, big = false }: { i: number; big?: boolean }) {
     <span
       title={`Elo ${e.name}: a partir de ${e.min.toLocaleString("pt-BR")} pontos`}
       className={cx("inline-flex shrink-0 items-center gap-1 rounded-full border font-bold uppercase tracking-wide", big ? "h-8 pl-1 pr-3 text-[12px]" : "h-[22px] pl-0.5 pr-2 text-[10px]")}
-      style={{ color: e.color, borderColor: `${e.color}80`, background: `${e.color}1f` }}
+      style={{ color: eloInk(t), borderColor: `${e.color}80`, background: `${e.color}1f` }}
     >
       <EloEmblem i={t} size={big ? 26 : 18} />
       {e.name}

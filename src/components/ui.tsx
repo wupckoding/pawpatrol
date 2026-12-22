@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Check, CircleDashed, TriangleAlert } from "lucide-react";
 import { initials, weekday } from "@/lib/format";
 
@@ -5,13 +6,13 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
 }
 
-/** Título grande da página (como os do iOS), com subtítulo e ações à direita. */
+/** Título da página, com subtítulo e ações à direita. */
 export function PageHeader({ title, subtitle, actions, kicker }: { title: string; subtitle?: string; actions?: React.ReactNode; kicker?: string }) {
   return (
     <div className="rise mb-6 flex flex-wrap items-end justify-between gap-3 sm:mb-7">
       <div className="min-w-0">
-        {kicker && <p className="mb-1 text-[13px] font-semibold uppercase tracking-wide text-ink-3">{kicker}</p>}
-        <h1 className="text-[30px] font-bold leading-[1.1] tracking-[-0.025em] sm:text-[34px]">{title}</h1>
+        {kicker && <p className="mb-1 text-[14px] text-ink-2 first-letter:uppercase">{kicker}</p>}
+        <h1 className="text-[32px] font-semibold leading-[1.05] tracking-[-0.035em] sm:text-[42px]">{title}</h1>
         {subtitle && <p className="mt-1.5 max-w-2xl text-[15px] leading-snug text-ink-2">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -37,7 +38,7 @@ export function Panel({
 }) {
   return (
     <section className={cx("card rise overflow-hidden rounded-[22px]", className)} style={{ "--i": i } as React.CSSProperties}>
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-5 py-4">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 pb-3 pt-5">
         <div className="min-w-0">
           <h2 className="text-[17px] font-semibold tracking-tight">{title}</h2>
           {hint && <p className="text-[13px] text-ink-2">{hint}</p>}
@@ -49,47 +50,30 @@ export function Panel({
   );
 }
 
-/** Quadradinho colorido com um símbolo branco, como os ícones dos Ajustes do iPhone. */
+/** Bolinha com um símbolo dentro. Cor só quando ela diz algo: certo, errado ou atenção. */
 const GLYPH = {
-  accent: "bg-accent",
-  ok: "bg-ok",
-  bad: "bg-bad",
-  warn: "bg-warn",
-  indigo: "bg-accent-2",
-  gray: "bg-bar",
+  accent: "bg-accent text-on-accent",
+  ok: "bg-ok/15 text-ok-ink",
+  bad: "bg-bad/15 text-bad-ink",
+  warn: "bg-warn/18 text-warn-ink",
+  indigo: "bg-accent text-on-accent",
+  gray: "bg-fill-2 text-ink-2",
 } as const;
 export type Tone = keyof typeof GLYPH;
 
 export function Glyph({ tone = "accent", size = 30, children }: { tone?: Tone; size?: number; children: React.ReactNode }) {
   return (
-    <span className={cx("grid shrink-0 place-content-center text-white", GLYPH[tone])} style={{ width: size, height: size, borderRadius: size * 0.28 }} aria-hidden>
+    <span className={cx("grid shrink-0 place-content-center rounded-full", GLYPH[tone])} style={{ width: size, height: size }} aria-hidden>
       {children}
     </span>
   );
 }
 
 /** Widget: cartão do Início. `i` escalona a animação de entrada. */
-export function Widget({
-  title,
-  icon,
-  tone = "accent",
-  action,
-  children,
-  className,
-  i = 0,
-}: {
-  title: string;
-  icon?: React.ReactNode;
-  tone?: Tone;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-  className?: string;
-  i?: number;
-}) {
+export function Widget({ title, action, children, className, i = 0 }: { title: string; action?: React.ReactNode; children: React.ReactNode; className?: string; i?: number }) {
   return (
     <section className={cx("card rise flex flex-col rounded-[22px] p-5", className)} style={{ "--i": i } as React.CSSProperties}>
       <header className="mb-4 flex items-center gap-2.5">
-        {icon && <Glyph tone={tone}>{icon}</Glyph>}
         <h2 className="text-[17px] font-semibold tracking-tight">{title}</h2>
         {action && <div className="ml-auto">{action}</div>}
       </header>
@@ -98,34 +82,33 @@ export function Widget({
   );
 }
 
-/** Indicador: número grande com ícone colorido. */
-export function Kpi({
-  label,
-  value,
-  sub,
-  icon,
-  tone = "accent",
-  i = 0,
-}: {
-  label: string;
-  value: React.ReactNode;
-  sub?: React.ReactNode;
-  icon: React.ReactNode;
-  tone?: Tone;
-  i?: number;
-}) {
+/** Número com rótulo, em um ladrilho claro dentro de um cartão. */
+export function Tile({ label, value, sub, href }: { label: string; value: React.ReactNode; sub?: React.ReactNode; href?: string }) {
+  const body = (
+    <>
+      <span className="block truncate text-[13px] text-ink-2">{label}</span>
+      <span className="mt-1 block text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums">{value}</span>
+      {sub && <span className="mt-1.5 block text-[12.5px] leading-tight text-ink-3">{sub}</span>}
+    </>
+  );
+  const cls = "block min-w-0 rounded-2xl bg-fill p-3.5";
+  return href ? (
+    <Link href={href} className={cx(cls, "press hover:bg-fill-2")}>
+      {body}
+    </Link>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+/** Régua de progresso: um traço para cada pedaço da meta; os cheios já foram feitos. */
+export function Ticks({ value, max, count = 48, className }: { value: number; max: number; count?: number; className?: string }) {
+  const full = max > 0 ? Math.min(count, Math.floor((value / max) * count + 0.0001)) : 0;
   return (
-    <div className="card lift rise flex flex-col gap-3 rounded-[22px] p-4 sm:p-5" style={{ "--i": i } as React.CSSProperties}>
-      <div className="flex items-center gap-2.5">
-        <Glyph tone={tone} size={32}>
-          {icon}
-        </Glyph>
-        <p className="min-w-0 truncate text-[14px] font-medium text-ink-2">{label}</p>
-      </div>
-      <div className="min-w-0">
-        <p className="text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums sm:text-[34px]">{value}</p>
-        {sub && <p className="mt-1.5 truncate text-[13px] text-ink-3">{sub}</p>}
-      </div>
+    <div className={cx("flex h-12 items-stretch gap-[3px]", className)} role="img" aria-label={`${value} de ${max}`}>
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} className={cx("grow-y min-w-0 flex-1 rounded-full", i < full ? "bg-accent" : "bg-track")} style={{ "--i": i / 4 } as React.CSSProperties} />
+      ))}
     </div>
   );
 }
@@ -187,8 +170,8 @@ export function Bars({ data, unit = "verificações" }: { data: { day: string; n
           <li key={d.day} className="group flex h-full flex-1 flex-col items-center justify-end gap-1.5" title={`${d.day}: ${d.n} ${unit}`}>
             <span className={cx("text-[13px] tabular-nums", today ? "font-semibold text-ink" : "text-ink-2")}>{d.n}</span>
             <span
-              className={cx("grow-y w-full max-w-11 rounded-[10px] transition-colors duration-200", today ? "bg-accent" : "bg-bar/60 group-hover:bg-bar")}
-              style={{ "--i": i, height: `${Math.max(4, (d.n / max) * 100)}%`, maxHeight: "calc(100% - 46px)", minHeight: 6 } as React.CSSProperties}
+              className={cx("grow-y w-full max-w-16 rounded-[14px] transition-colors duration-200", today ? "bg-accent" : "hatch bg-fill group-hover:bg-fill-2")}
+              style={{ "--i": i, height: `${Math.max(8, (d.n / max) * 100)}%`, maxHeight: "calc(100% - 46px)", minHeight: 14 } as React.CSSProperties}
             />
             <span className={cx("text-[13px]", today ? "font-semibold text-accent-ink" : "text-ink-3")}>{weekday(d.day)}</span>
           </li>
@@ -205,7 +188,7 @@ export function Avatar({ name, color, src, size = 32, online }: { name: string; 
     <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
       <span
         className="grid size-full place-content-center overflow-hidden rounded-full font-semibold text-white"
-        style={{ background: `linear-gradient(160deg, color-mix(in srgb, ${color} 78%, #fff), ${color})`, fontSize: size * 0.38 }}
+        style={{ background: `color-mix(in srgb, ${color} 72%, #14181a)`, fontSize: size * 0.36 }}
         aria-hidden
       >
         {src ? (
@@ -256,7 +239,7 @@ export function Progress({ ok, broken, total }: { ok: number; broken: number; to
 export function Empty({ icon, title, hint }: { icon: React.ReactNode; title: string; hint?: string }) {
   return (
     <div className="grid place-items-center gap-2 px-6 py-14 text-center">
-      <div className="celebrate grid size-16 place-content-center rounded-[20px] bg-fill-2 text-ink-2">{icon}</div>
+      <div className="celebrate grid size-16 place-content-center rounded-full bg-fill text-ink-2">{icon}</div>
       <p className="mt-1 text-[17px] font-semibold tracking-tight">{title}</p>
       {hint && <p className="max-w-xs text-[14px] leading-snug text-ink-2">{hint}</p>}
     </div>

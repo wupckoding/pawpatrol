@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
-import { ArrowLeft, CalendarDays, CircleCheck, Folder, History, Hourglass, Link2, ListChecks, Timer, TriangleAlert } from "lucide-react";
+import { ArrowLeft, CircleCheck, Folder, History, Link2, TriangleAlert } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
-import { activityOf, feed, groupsOf, person } from "@/lib/data";
+import { activityOf, feed, groupsOf, person, dayPlan } from "@/lib/data";
 import { ago, host, minutes, weekday } from "@/lib/format";
-import { Avatar, Kpi, Panel, Progress } from "@/components/ui";
+import { Avatar, Panel, Progress, Tile } from "@/components/ui";
+import { DayLine } from "@/components/day-line";
 import { GroupEditor, ResetRoundButton, UserActions } from "@/components/forms";
 
 export const metadata: Metadata = { title: "Funcionário" };
@@ -48,12 +49,15 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
         </div>
       </header>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:mb-5 sm:gap-5 xl:grid-cols-4 [&>*]:min-w-0">
-        <Kpi label="Verificados hoje" value={p.checks_today} sub="links diferentes" icon={<ListChecks className="size-[18px]" />} i={1} />
-        <Kpi label="Tempo ativo hoje" value={minutes(p.minutes_today)} sub="com o painel em uso" icon={<Timer className="size-[18px]" />} tone="ok" i={2} />
-        <Kpi label="Últimos 7 dias" value={p.checks_7d} sub="verificações" icon={<CalendarDays className="size-[18px]" />} i={3} />
-        <Kpi label="Pendentes" value={p.pending} sub={`de ${p.total} links`} icon={<Hourglass className="size-[18px]" />} tone="warn" i={4} />
-      </div>
+      <section className="card rise mb-4 rounded-[22px] p-5 sm:mb-5" style={{ "--i": 1 } as React.CSSProperties}>
+        <div className="mb-6 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+          <Tile label="Verificados hoje" value={p.checks_today} sub="links diferentes" />
+          <Tile label="Tempo ativo hoje" value={minutes(p.minutes_today)} sub="com o painel em uso" />
+          <Tile label="Últimos 7 dias" value={p.checks_7d} sub="verificações" />
+          <Tile label="Pendentes" value={p.pending} sub={`de ${p.total} links`} />
+        </div>
+        {p.role === "member" && p.active && <DayLine plan={await dayPlan(p.id)} solo />}
+      </section>
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 sm:gap-5 lg:grid-cols-2">
         <Panel title="Dia a dia" hint="Últimos 14 dias: links verificados e tempo ativo." i={5}>

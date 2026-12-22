@@ -54,7 +54,7 @@ export function NotifyBell({ me, isAdmin, unread, onSeen }: { me: string; isAdmi
         aria-label={unread > 0 ? `Avisos: ${unread} novo${unread === 1 ? "" : "s"}` : "Avisos"}
         aria-expanded={open}
         title="Avisos"
-        className={cx("press relative grid size-10 cursor-pointer place-content-center rounded-full hover:bg-fill-2", unread > 0 ? "text-accent" : "text-ink-2")}
+        className={cx("press relative grid size-10 cursor-pointer place-content-center rounded-full bg-surface hover:text-ink", unread > 0 ? "text-ink" : "text-ink-2")}
       >
         {unread > 0 ? <BellRing className="size-5" aria-hidden /> : <Bell className="size-5" aria-hidden />}
         {unread > 0 && <span className="badge pop absolute -right-0.5 -top-0.5 !h-[18px] !min-w-[18px] !px-1 !text-[11px]">{unread > 99 ? "99+" : unread}</span>}
@@ -64,7 +64,7 @@ export function NotifyBell({ me, isAdmin, unread, onSeen }: { me: string; isAdmi
         <div
           role="dialog"
           aria-label="Avisos"
-          className="glass-strong pop fixed inset-x-3 top-16 z-40 overflow-hidden rounded-[22px] border border-line shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[380px]"
+          className="card-pop pop fixed inset-x-3 top-16 z-40 overflow-hidden rounded-[22px] sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[380px]"
         >
           <header className="flex items-center border-b border-line px-5 py-3.5">
             <h2 className="text-[17px] font-semibold tracking-tight">Avisos</h2>
@@ -130,7 +130,7 @@ export function Toasts({ items, onClose }: { items: Toast[]; onClose: (id: numbe
   return (
     <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-3 top-[68px] z-40 flex flex-col items-end gap-2 sm:inset-x-auto sm:right-6 lg:top-20">
       {items.map((t) => (
-        <div key={t.id} className="glass-strong slide-right pointer-events-auto flex w-full items-center gap-3 rounded-[18px] border border-line py-3 pl-4 pr-2 shadow-2xl sm:w-[360px]">
+        <div key={t.id} className="card-pop slide-right pointer-events-auto flex w-full items-center gap-3 rounded-[18px] py-3 pl-4 pr-2 sm:w-[360px]">
           <EventIcon kind={t.kind} />
           <Link href={t.href} onClick={() => onClose(t.id)} className="min-w-0 flex-1 text-[14px] font-medium leading-snug">
             {t.text}
